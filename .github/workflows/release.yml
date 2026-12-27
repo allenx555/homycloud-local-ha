@@ -59,12 +59,22 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the native runtime from verified sources
+        if: github.event_name == 'workflow_dispatch'
         run: |
           set -eu
           python3 tools/prepare_ci_runtime.py "$RUNNER_TEMP/native"
           docker build -t homycloud-native -f "$RUNNER_TEMP/native/Dockerfile.native" "$RUNNER_TEMP/native"
           mkdir -p "$RUNNER_TEMP/wheels"
           docker run --rm --network none -v "$RUNNER_TEMP/wheels:/build/wheels" homycloud-native
+      - name: Fetch the pinned runtime or compare the independent rebuild
+        env:
+          RUNNER_ARCH_NAME: ${{ matrix.arch }}
+        run: |
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            args+=(--offline)
+          fi
+          python3 tools/fetch_runtime.py --arch "$RUNNER_ARCH_NAME" --output "$RUNNER_TEMP/wheels" "${args[@]}"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: runtime-${{ matrix.arch }}

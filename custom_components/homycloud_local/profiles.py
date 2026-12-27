@@ -5,7 +5,18 @@ from xml.etree import ElementTree as ET
 from .inventory import InventoryError, require, text, validate_inventory
 
 PROFILES = ('switch', 'panel_1', 'panel_2', 'panel_3', 'panel_4',
-            'cover', 'temperature', 'thermostat', 'ac', 'ac_full')
+            'cover', 'temperature', 'thermostat', 'ac', 'ac_full',
+            'thermostat_aux', 'thermostat_full', 'combo', 'combo_no_target')
+# These are product labels, not a mapping of physical devices or rooms. A single
+# thermostat label covers incompatible sets of attributes, so it has no default.
+MODEL_PROFILES = {
+    '1键开关': ('panel_1',),
+    '2键开关': ('panel_2',),
+    '3键开关': ('panel_3',),
+    '窗帘电机': ('cover',),
+    '温控面板': ('thermostat', 'ac', 'ac_full', 'thermostat_aux', 'thermostat_full',
+                 'combo', 'combo_no_target', 'temperature'),
+}
 LAN = tuple(IPv4Network(net) for net in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
 
 
@@ -55,6 +66,12 @@ def expand_device(row):
     require(isinstance(row, dict), 'device')
     require(set(row) <= {'id', 'name', 'model', 'profile', 'invert_position'}, 'device fields')
     profile = row.get('profile')
+    model = row.get('model') or ''
+    require(isinstance(model, str), 'model')
+    if not profile or profile == 'by_model':
+        candidates = MODEL_PROFILES.get(model.strip(), ())
+        require(len(candidates) == 1, 'profile')
+        profile = candidates[0]
     require(profile in PROFILES, 'profile')
     did, name = row.get('id'), row.get('name')
     require(text(did) and did == did.strip(), 'id')
@@ -77,26 +94,37 @@ def expand_device(row):
         entities['temp_current'] = _entity('sensor','当前温度',device_class='temperature',
                                            unit_of_measurement='°C')
         if profile != 'temperature':
-            ac = profile != 'thermostat'
+            ac = not profile.startswith('thermostat')
+            target = profile != 'combo_no_target'
             modes = {'off':None, 'auto':None}
             if ac:
                 modes = {'off':None, 'cool':'cold', 'heat':'heat', 'dry':'dry',
                          'fan_only':'fan', 'auto':'auto'}
             device.update(kind='climate',
-                          hvac={'temperature':True,'mode':ac,'fan':ac,'modes':modes})
+                          hvac={'temperature':target,'mode':ac,'fan':ac,'modes':modes})
             entities['switch'] = _entity('switch','电源')
             entities['ac'] = _entity('climate','温控')
-            keys = ['switch', 'temp_current', 'temp_set']
+            keys = ['switch', 'temp_current']
+            if target:
+                keys.append('temp_set')
             if ac:
                 keys += ['mode','level']
-            if profile == 'ac_full':
+            if profile in ('thermostat_aux','thermostat_full','combo','combo_no_target'):
+                if target:
+                    entities['temp_set'] = _entity('sensor','目标温度',device_class='temperature',
+                                                   unit_of_measurement='°C')
+                if ac:
+                    entities['mode'] = _entity('sensor','空调模式')
+            if profile in ('ac_full','thermostat_aux','thermostat_full','combo','combo_no_target'):
                 entities['switch_air'] = _entity('switch','新风电源')
+                entities['switch_heating'] = _entity('switch','地暖电源')
+                keys += ['switch_air','switch_heating']
+            if profile in ('ac_full','thermostat_full','combo','combo_no_target'):
                 entities['fan_speed_enum'] = _entity('select','新风风速',
                                                       options=['auto','low','middle','high'])
-                entities['switch_heating'] = _entity('switch','地暖电源')
                 entities['heating_temp_set_c'] = _entity('number','地暖温度',min=16,max=35,
                                                         step=1,unit_of_measurement='°C')
-                keys += ['switch_air','fan_speed_enum','switch_heating','heating_temp_set_c']
+                keys += ['fan_speed_enum','heating_temp_set_c']
             device['query_keys'] = keys
     return device
 
@@ -114,3 +142,18 @@ def generate_inventory(source):
         except InventoryError as exc:
             raise InventoryError(f'devices[{index}].{exc}') from None
     return validate_inventory(result)
+
+
+def _capabilities(device):
+    fields = frozenset((key, spec['component']) for key, spec in device['entities'].items())
+    modes = device.get('hvac', {})
+    return fields, tuple(bool(modes.get(key)) for key in ('temperature', 'mode', 'fan'))
+
+
+def profile_coverage(config):
+    """Offline coverage counts only. Never use structural similarity to grant control."""
+    signatures = [_capabilities(expand_device({'id':'demo','name':'Demo','profile':profile}))
+                  for profile in PROFILES]
+    counts = [signatures.count(_capabilities(device)) for device in config['devices']]
+    return {'unique':counts.count(1), 'unknown':counts.count(0),
+            'ambiguous':sum(count > 1 for count in counts)}

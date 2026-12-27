@@ -39,7 +39,8 @@ Release 发布使用 GitHub 自动提供的 `GITHUB_TOKEN`，只给发布 job `c
 
 ```sh
 python -m pip install packaging==25.0
-python tools/build_release.py --tag v0.4.0 --wheel-dir local/wheels-ci --output local/release-check
+python tools/fetch_runtime.py --output local/wheels-ci
+python tools/build_release.py --tag v0.5.0 --wheel-dir local/wheels-ci --output local/release-check
 ```
 
 输出目录必须不存在。这个命令只生成本地文件，不上传、创建 tag 或发布 Release。

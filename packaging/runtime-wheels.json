@@ -1,26 +1,30 @@
 {
   "version": "11.0.1+homycloud.2",
-  "status": "development_candidate_not_published",
+  "status": "released",
+  "source_release": "https://github.com/allenx555/homycloud-local-ha/releases/tag/v0.4.0",
+  "source_commit": "f3e41710c747907bd9b29b5163cbab107761a26e",
   "wheels": [
     {
       "filename": "cyclonedds-11.0.1+homycloud.2-cp314-cp314-musllinux_1_2_aarch64.whl",
-      "sha256": "3d50e31c50a00912253f6f2da3d9e12e000a6c9c9edf4a352065f1eeed2537c1",
-      "size_bytes": 1365473,
+      "sha256": "8a87b0e21abeb0c05278b71075beaf35949cafb565942ebf237b72ed255ea278",
+      "size_bytes": 1378674,
       "tag": "cp314-cp314-musllinux_1_2_aarch64",
-      "download_url": null
-    }
-  ],
-  "native_libraries": [
+      "download_url": "https://github.com/allenx555/homycloud-local-ha/releases/download/v0.4.0/cyclonedds-11.0.1%2Bhomycloud.2-cp314-cp314-musllinux_1_2_aarch64.whl"
+    },
     {
-      "filename": "cyclonedds.libs/libddsc-e0656f31.so.11.0.1",
-      "sha256": "9057def1ed2ab8b5d926def3b93cacb2aa3b265149f2474726cb1608a31b31c1"
+      "filename": "cyclonedds-11.0.1+homycloud.2-cp314-cp314-musllinux_1_2_x86_64.whl",
+      "sha256": "cbf899531eb5cd91a1adf5b99a728df74bec215f8a1f24b7a34cbb3c29369512",
+      "size_bytes": 1428876,
+      "tag": "cp314-cp314-musllinux_1_2_x86_64",
+      "download_url": "https://github.com/allenx555/homycloud-local-ha/releases/download/v0.4.0/cyclonedds-11.0.1%2Bhomycloud.2-cp314-cp314-musllinux_1_2_x86_64.whl"
     }
   ],
   "validation": {
+    "ha_image": "2026.12.2",
     "self_contained_import": true,
     "types_constructed": 4,
-    "gateway_queries": "read-only",
-    "ha_config_deps_hook": true,
-    "byte_identical_repeat_build": false
+    "loopback_read_only": true,
+    "control_writer_created": false,
+    "second_home_verified": false
   }
 }

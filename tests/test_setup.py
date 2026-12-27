@@ -19,9 +19,29 @@ def household(*profiles):
 
 
 class SetupTests(unittest.TestCase):
+    def test_only_unambiguous_product_labels_can_select_a_profile(self):
+        from custom_components.homycloud_local.profiles import expand_device
+        for index in (1,2,3):
+            row={'id':'fixture','name':'Panel','model':f'{index}键开关'}
+            self.assertEqual(len(expand_device(row)['entities']), index)
+        for model in ('温控面板','unknown',''):
+            with self.assertRaisesRegex(InventoryError,'profile'):
+                expand_device(dict(row,model=model,profile='by_model'))
+
+    def test_thermostat_profiles_do_not_invent_missing_controls(self):
+        variants=('thermostat_aux','thermostat_full','combo','combo_no_target')
+        devices=generate_inventory(household(*variants))['devices']
+        self.assertEqual([len(d['entities']) for d in devices],[6,8,9,8])
+        self.assertFalse(devices[0]['hvac']['fan'])
+        self.assertNotIn('heating_temp_set_c',devices[0]['entities'])
+        self.assertFalse(devices[3]['hvac']['temperature'])
+        self.assertNotIn('temp_set',devices[3]['query_keys'])
+
     def test_every_template_has_a_valid_inventory_and_network(self):
+        from custom_components.homycloud_local.profiles import profile_coverage
         source = household(*PROFILES)
         result = generate_inventory(source)
+        self.assertEqual(profile_coverage(result), {'unique':len(PROFILES),'unknown':0,'ambiguous':0})
         self.assertEqual(len(result['devices']), len(PROFILES))
         root = ElementTree.fromstring(result['dds_xml'])
         self.assertEqual(root.find('./Domain/Discovery/Peers/Peer').get('Address'),source['gateway'])

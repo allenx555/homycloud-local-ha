@@ -2,7 +2,7 @@ from types import SimpleNamespace
 import unittest
 
 from custom_components.homycloud_local.schedule_links import (
-    collect_schedule_links, reconcile_schedule_links,
+    collect_schedule_links, reconcile_schedule_links, release_schedule_links,
 )
 
 
@@ -37,6 +37,24 @@ def helper(**overrides):
 
 
 class ScheduleLinkTests(unittest.TestCase):
+    def test_detach_only_restores_fields_we_changed(self):
+        first=helper(id='first')
+        second=helper(id='second')
+        third=helper(id='third',device_id='target',entity_category='config')
+        registry=Registry({'input_datetime.start':first, 'input_datetime.end':second,
+                           'input_datetime.other':third})
+        owned={}
+        reconcile_schedule_links(registry,Devices(),'entry',
+                                 dict.fromkeys(registry.entities,'panel'),'config',owned)
+        first.entity_category='manually-changed'
+        second.device_id='another-device'
+        release_schedule_links(registry,owned)
+        self.assertIsNone(first.device_id)
+        self.assertEqual(first.entity_category,'manually-changed')
+        self.assertEqual(second.device_id,'another-device')
+        self.assertEqual(third.device_id,'target')
+        self.assertFalse(owned)
+
     def test_validates_explicit_ownership(self):
         devices = [{'id': 'panel', 'schedule_entities': ['input_datetime.start', 'script.start']}]
         self.assertEqual(collect_schedule_links(devices), {

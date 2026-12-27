@@ -70,6 +70,19 @@ class CandidateBundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
             verify_bundle(modified)
 
+    def test_multiple_wheels_need_an_explicit_platform(self):
+        path = self.root/'packaging/runtime-wheels.json'
+        catalog = json.loads(path.read_text())
+        first = catalog['wheels'][0]
+        extra = dict(first, filename='other.whl', tag='cp314-cp314-musllinux_1_2_x86_64')
+        shutil.copyfile(self.wheels/first['filename'], self.wheels/extra['filename'])
+        catalog['wheels'].append(extra)
+        path.write_text(json.dumps(catalog))
+        with self.assertRaisesRegex(ValueError, 'Select one'):
+            self.build('ambiguous.zip')
+        result = build_bundle(self.root, self.wheels, self.cache, self.root/'selected.zip', arch='aarch64')
+        self.assertFalse(result['installation_performed'])
+
     def test_added_payload_and_unsafe_paths_are_rejected(self):
         for entry in ('unlisted.txt', '../escape'):
             with self.subTest(entry=entry):

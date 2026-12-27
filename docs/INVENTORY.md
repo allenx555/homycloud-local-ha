@@ -24,6 +24,15 @@ python tools/check_inventory.py --inventory /private/inventory.json
 | `thermostat` | 电源、当前温度和目标温度，无模式风速切换 |
 | `ac` | 温控、制冷、制热、除湿、送风、自动、风速 |
 | `ac_full` | 空调另带新风电源、风速、地暖电源和设定温度 |
+| `thermostat_aux` | 温控、电源、目标温度传感器、新风和地暖电源 |
+| `thermostat_full` | 上一组合另有新风风速和地暖温度设定 |
+| `combo` | 组合面板含空调风速、模式及设定值状态 |
+| `combo_no_target` | 组合面板不提供空调设定值 |
+| `by_model` | 仅精确匹配已知型号标签。1键开关、2键开关、3键开关、窗帘电机各对应单一模板。温控面板必须手选 |
+
+`python tools/check_inventory.py --profiles --inventory /private/inventory.json` 可统计与模板的字段、平台和温控标记完全匹配的设备数。它不会打印家庭资料，不会写入或授权控制。四路等模板是可选的字段组合，需要逐台核实。
+
+0.5.0 起，将新文件放入 HA 配置目录后，可使用「重新配置」预览增加与移除数量。提交会清空控制权限并重载。新清单如更改了设备 ID、属性键或平台，可能会生成新的实体，请先备份并检查自动化。
 
 模板表示协议字段组合。每户均需核对，尤其是空调 16–30 ℃ 整度和组合面板地暖 16–35 ℃ 整度的范围。无法确认模式或控制范围时，只导入已确认的只读属性。模板和房间名称可改，设备 ID 和属性键决定历史实体身份。
 
@@ -33,7 +42,7 @@ python tools/check_inventory.py --inventory /private/inventory.json
 
 设备包含唯一 `id`、名称、可选型号和 `entities`。每个属性定义 `name` 与 `component`。设备需要查询额外字段时用 `query_keys` 显式列出。只读预检不会更改房间、注册表或真实设备。
 
-从 0.3.1 起，可在指定设备添加 `"schedule_entities": ["input_datetime.example_ac_daily_on", "script.example_ac_start"]`。仅关联现有且不属于其他设备或配置条目的 YAML 辅助实体，支持 input_datetime、input_boolean、input_number、timer 和 script。它不会创建自动化或修改定时值。
+从 0.3.1 起，可在指定设备添加 `"schedule_entities": ["input_datetime.example_ac_daily_on", "script.example_ac_start"]`。仅关联现有且不属于其他设备或配置条目的 YAML 辅助实体，支持 input_datetime、input_boolean、input_number、timer 和 script。它不会创建自动化或修改定时值。0.5.0 起，卸载时会在本次加载跟踪的范围内恢复原有归属和分类，不会强行解绑来源不明的历史关联。
 
 ## 常见故障
 

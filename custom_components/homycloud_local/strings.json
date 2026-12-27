@@ -106,7 +106,12 @@
         "temperature": "Temperature only",
         "thermostat": "Power and setpoint",
         "ac": "Air conditioning with mode and fan",
-        "ac_full": "AC with ventilation and floor heating"
+        "ac_full": "AC with ventilation and floor heating",
+        "by_model": "Match an unambiguous model label",
+        "thermostat_aux": "Thermostat with ventilation and heating power",
+        "thermostat_full": "Thermostat with ventilation speed and floor heating",
+        "combo": "Combination panel with mode and target sensors",
+        "combo_no_target": "Combination panel without AC setpoint"
       }
     }
   }

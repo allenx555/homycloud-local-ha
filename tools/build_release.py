@@ -105,6 +105,7 @@ def build_release(root, output, *, tag=None, commit=None, wheel_dir=None):
         '下载 `homycloud_local.zip`，将包内文件解压到 HA 配置目录的 '
         '`custom_components/homycloud_local/`，然后重启 HA。请先备份已有配置。\n\n'
         '升级前请按对应版本 README 离线预检清单，窗帘方向须为布尔值。此 ZIP 不含私有清单。'
+        '从 0.4.x 或更早版本升级后，请核对设备并逐个勾选需要授权的实体。'
         f'{runtime_note}\n\n'
         '`SHA256SUMS` 用于校验下载文件，`release-manifest.json` 记录版本、源码提交及包内文件摘要。\n'
     )

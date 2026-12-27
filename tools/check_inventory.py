@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from custom_components.homycloud_local.inventory import InventoryError
 from custom_components.homycloud_local.runtime import load_runtime
+from custom_components.homycloud_local.profiles import profile_coverage
 
 
 def summary(path):
@@ -20,9 +21,12 @@ def summary(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--inventory', required=True, type=Path)
+    parser.add_argument('--profiles', action='store_true', help='Include anonymous profile coverage')
     args = parser.parse_args()
     try:
         result = summary(args.inventory)
+        if args.profiles:
+            result['profile_coverage'] = profile_coverage(load_runtime(args.inventory))
     except InventoryError as err:
         result = {'valid': False, 'field': str(err)}
     except (OSError, UnicodeError, ValueError):

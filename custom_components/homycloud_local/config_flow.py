@@ -112,7 +112,7 @@ class HomyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id='device', data_schema=vol.Schema({
                 vol.Required('id'):str, vol.Required('name'):str,
                 vol.Required('profile'):selector.SelectSelector(selector.SelectSelectorConfig(
-                    options=list(PROFILES), translation_key='profile')),
+                    options=['by_model',*PROFILES], translation_key='profile')),
                 vol.Optional('model'):str,
                 vol.Required('invert_position', default=False):bool,
                 vol.Required('add_another', default=False):bool,

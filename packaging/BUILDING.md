@@ -2,6 +2,8 @@
 
 ## 0.4.0 起的双架构构建
 
+从 0.5.0 起普通提交和标签固定下载 v0.4.0 的两份 wheel，按 [runtime-wheels.json](runtime-wheels.json) 的 SHA256 校验。手动触发 workflow_dispatch 时独立重建并与已发布摘要对照。
+
 构建任务在 GitHub 原生 Linux ARM64 和 x86-64 runner 上分别运行。工具按 `inputs.lock.json` 下载并校验上游 C 和 Python 源码、两个兼容补丁及构建工具。Dockerfile.native 固定了官方 Python 多架构镜像摘要。Alpine 编译器通过该镜像信任的 apk 仓库安装，包版本会随仓库更新。编译阶段断网。当前不保证不同时间的二进制逐字节一致。
 
 在对应架构的新目录中复现，两个架构的产物可放进同一 wheels 目录。

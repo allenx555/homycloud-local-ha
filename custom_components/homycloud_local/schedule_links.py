@@ -28,7 +28,7 @@ def collect_schedule_links(devices):
     return links
 
 
-def reconcile_schedule_links(registry, device_registry, entry_id, links, category):
+def reconcile_schedule_links(registry, device_registry, entry_id, links, category, owned=None):
     """Attach existing, unowned helpers without changing IDs or user metadata."""
     for entity_id, did in links.items():
         entity = registry.async_get(entity_id)
@@ -39,7 +39,7 @@ def reconcile_schedule_links(registry, device_registry, entry_id, links, categor
         if entity.config_entry_id is not None or entity.platform != entity_id.split('.')[0]:
             continue
         if entity.device_id not in (None, device.id):
-            _LOGGER.warning('Scheduling helper %s already belongs to another device', entity_id)
+            _LOGGER.warning('A scheduling helper already belongs to another device')
             continue
         changes = {}
         if entity.device_id != device.id:
@@ -47,7 +47,24 @@ def reconcile_schedule_links(registry, device_registry, entry_id, links, categor
         if entity.entity_category != category:
             changes['entity_category'] = category
         if changes:
+            if owned is not None:
+                previous = {field:getattr(entity,field) for field in changes}
+                owned.setdefault(entity_id, (getattr(entity,'id',None), device.id, previous, changes))
             registry.async_update_entity(entity_id, **changes)
+
+
+def release_schedule_links(registry, owned):
+    """Undo only the exact values this session set on the same unowned helper."""
+    for entity_id, (identity, device_id, previous, assigned) in owned.items():
+        entity = registry.async_get(entity_id)
+        if (entity is None or getattr(entity,'id',None) != identity or entity.config_entry_id is not None
+                or entity.device_id != device_id or entity.platform != entity_id.split('.')[0]):
+            continue
+        restore = {field:value for field,value in previous.items()
+                   if getattr(entity,field) == assigned[field]}
+        if restore:
+            registry.async_update_entity(entity_id, **restore)
+    owned.clear()
 
 
 def async_setup_schedule_links(hass, entry, links):
@@ -59,13 +76,26 @@ def async_setup_schedule_links(hass, entry, links):
     from homeassistant.helpers.entity import EntityCategory
 
     registry, devices = er.async_get(hass), dr.async_get(hass)
+    owned = {}
+    active = True
 
     @callback
     def reconcile(event=None):
+        if not active:
+            return
         if event is not None:
             if event.data.get('action') == 'remove' or event.data.get('entity_id') not in links:
                 return
-        reconcile_schedule_links(registry, devices, entry.entry_id, links, EntityCategory.CONFIG)
+        reconcile_schedule_links(registry, devices, entry.entry_id, links, EntityCategory.CONFIG, owned)
 
-    entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, reconcile))
+    unsubscribe = hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, reconcile)
+
+    @callback
+    def detach():
+        nonlocal active
+        active = False
+        unsubscribe()
+        release_schedule_links(registry, owned)
+
+    entry.async_on_unload(detach)
     reconcile()

@@ -28,10 +28,15 @@ def read_source(root, relative):
     return data if path.suffix == '.png' else data.replace(b'\r\n', b'\n')
 
 
-def build_bundle(root, wheel_dir, cache, output):
+def build_bundle(root, wheel_dir, cache, output, *, arch=None):
     root, wheel_dir, cache, output = map(Path, (root, wheel_dir, cache, output))
     runtime = json.loads((root / 'packaging/runtime-wheels.json').read_text(encoding='utf-8'))
-    item, = runtime['wheels']
+    choices = [item for item in runtime['wheels']
+               if (not arch or item['tag'].endswith('_'+arch))
+               and (wheel_dir / item['filename']).is_file()]
+    if len(choices) != 1:
+        raise ValueError('Select one matching runtime with --arch and use the pinned wheel directory')
+    item = choices[0]
     safe_name(item['filename'])
     wheel = wheel_dir / item['filename']
     inspected = inspect_wheel(wheel, item['sha256'], {item['tag']})
@@ -43,7 +48,8 @@ def build_bundle(root, wheel_dir, cache, output):
         raise ValueError('Offline pip checksum mismatch')
     # An explicit source allowlist excludes diagnostics, captures and home inventory.
     names = {
-        'README.md', 'docs/OFFLINE_CANDIDATE.md', 'docs/KNOWN_ISSUES.md',
+        'README.md', 'docs/OFFLINE_CANDIDATE.md', 'docs/KNOWN_ISSUES.md', 'docs/INVENTORY.md',
+        'examples/home.example.json', 'tools/generate_inventory.py', 'tools/check_inventory.py',
         'docs/PROTOCOL.md', 'examples/inventory.example.json',
         'packaging/runtime-wheels.json', 'packaging/inputs.lock.json',
         'tools/__init__.py', 'tools/runtime_install_plan.py', 'tools/verify_native_runtime.py',
@@ -51,6 +57,7 @@ def build_bundle(root, wheel_dir, cache, output):
         'custom_components/homycloud_local/manifest.json',
         'custom_components/homycloud_local/strings.json',
         'custom_components/homycloud_local/translations/zh-Hans.json',
+        'custom_components/homycloud_local/translations/en.json',
         'custom_components/homycloud_local/protocol/schemas.json',
         'custom_components/homycloud_local/brand/icon.png',
     }
@@ -105,6 +112,7 @@ def main():
     parser.add_argument('--verify', type=Path)
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument('--wheels', type=Path, default=Path('local/wheels'))
+    parser.add_argument('--arch', choices=('x86_64','aarch64'))
     parser.add_argument('--cache', type=Path, default=Path('local/build-cache'))
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
@@ -113,7 +121,7 @@ def main():
     else:
         if not args.output:
             parser.error('--output is required when building a bundle')
-        result = build_bundle(args.root, args.wheels, args.cache, args.output)
+        result = build_bundle(args.root, args.wheels, args.cache, args.output, arch=args.arch)
     print(json.dumps(result, indent=2))
 
 
