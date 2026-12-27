@@ -6,7 +6,9 @@ from homeassistant.helpers import selector
 
 from .const import DOMAIN, NAME
 from .inventory import InventoryError, validate_inventory, validate_partition
+from .permissions import controls
 from .profiles import PROFILES, expand_device, network_xml
+from .reconfigure import entity_keys, prepare_change, save_change
 from .protocol.native import NativeError
 from .protocol.probe import ProbeError, probe_inventory
 from .runtime import fingerprint, inventory_path, load_runtime, save_new
@@ -154,6 +156,65 @@ class HomyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 'matched':str(self._report.matched), 'attributes':str(self._report.attributes),
                 'entities':str(sum(len(d['entities']) for d in self._config['devices']))})
 
+    async def async_step_reconfigure(self, user_input=None):
+        entry = self._get_reconfigure_entry()
+        errors, field = {}, ''
+        if user_input is not None:
+            self._relative = user_input['inventory_path'].strip()
+            try:
+                self._config, self._original = await self.hass.async_add_executor_job(
+                    prepare_change, self.hass.config.config_dir, self._relative,
+                    user_input.get('gateway','').strip())
+                return await self.async_step_apply()
+            except (OSError, ValueError, RuntimeError) as exc:
+                errors['base'], field = _error(exc)
+        return self.async_show_form(
+            step_id='reconfigure', data_schema=vol.Schema({
+                vol.Required('inventory_path',default=entry.data['inventory_path']):str,
+                vol.Optional('gateway'):str,
+            }), errors=errors, description_placeholders={'field':field})
+
+    async def async_step_apply(self, user_input=None):
+        entry = self._get_reconfigure_entry()
+        errors, field = {}, ''
+        coordinator = getattr(entry, 'runtime_data', None)
+        before = entity_keys(coordinator.config) if coordinator else None
+        after = entity_keys(self._config)
+        if user_input is not None:
+            if user_input.get('start_over'):
+                return await self.async_step_reconfigure()
+            try:
+                return await self._apply_change(entry)
+            except (OSError, ValueError, RuntimeError) as exc:
+                errors['base'], field = _error(exc)
+        return self.async_show_form(
+            step_id='apply', data_schema=vol.Schema({
+                vol.Required('start_over', default=False):bool,
+            }), errors=errors, description_placeholders={
+                'field':field, 'count':str(len(after)),
+                'added':str(len(after - before)) if before is not None else '?',
+                'removed':str(len(before - after)) if before is not None else '?'})
+
+    async def _apply_change(self, entry):
+        manager = self.hass.config_entries
+        loaded = entry.state == config_entries.ConfigEntryState.LOADED
+        # Both clients use domain 2031. Never open a second participant with a
+        # different network configuration while the original is still active.
+        if loaded and not await manager.async_unload(entry.entry_id):
+            raise ProbeError('busy')
+        try:
+            await self.hass.async_add_executor_job(probe_inventory,self._config)
+            target = await self.hass.async_add_executor_job(
+                save_change, self.hass.config.config_dir, self._relative, self._original, self._config)
+            return self.async_update_reload_and_abort(
+                entry, data_updates={'inventory_path':target, 'enable_control':False,
+                                     'verified_inventory':fingerprint(self._config)},
+                options={'enable_control':False})
+        except BaseException:
+            if loaded:
+                await manager.async_setup(entry.entry_id)
+            raise
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry):
@@ -167,16 +228,26 @@ class HomyOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         errors = {}
         coordinator = getattr(self._entry, 'runtime_data', None)
+        choices = controls(coordinator.config) if coordinator else {}
+        enabled = bool(coordinator and not coordinator.read_only)
+        selected = self._entry.options.get('allowed_controls', []) if enabled else []
         if user_input is not None:
-            enabled = user_input['enable_control']
-            if not enabled:
+            if not user_input['enable_control']:
                 return self.async_create_entry(title='', data={'enable_control':False})
-            if not coordinator or not coordinator.data.get('online'):
+            requested = user_input.get('allowed_controls', [])
+            if not requested or any(key not in choices for key in requested):
+                errors['base'] = 'select_controls'
+            elif not coordinator or any(
+                    choices[key].did not in coordinator.data.get('online', [])
+                    for key in requested if key not in selected):
                 errors['base'] = 'cannot_connect'
             else:
                 return self.async_create_entry(title='', data={
-                    'enable_control':True, 'inventory_digest':fingerprint(coordinator.config)})
-        enabled = bool(coordinator and not coordinator.read_only)
-        return self.async_show_form(step_id='init', data_schema=vol.Schema({
-            vol.Required('enable_control', default=enabled):bool,
-        }), errors=errors)
+                    'enable_control':True, 'inventory_digest':fingerprint(coordinator.config),
+                    'allowed_controls':sorted(set(requested))})
+        schema = {vol.Required('enable_control', default=enabled):bool}
+        if choices:
+            schema[vol.Optional('allowed_controls',default=selected)] = selector.SelectSelector(
+                selector.SelectSelectorConfig(multiple=True, options=[
+                    {'value':token, 'label':control.label} for token,control in choices.items()]))
+        return self.async_show_form(step_id='init', data_schema=vol.Schema(schema), errors=errors)

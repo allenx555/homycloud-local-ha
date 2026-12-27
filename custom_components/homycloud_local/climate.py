@@ -9,7 +9,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 
 class HomyClimate(HomyEntity, ClimateEntity):
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_min_temp = 16
     _attr_max_temp = 30
     _attr_target_temperature_step = 1
@@ -38,12 +38,18 @@ class HomyClimate(HomyEntity, ClimateEntity):
         return HVACMode(modes[self.raw_value('mode')]) if self.raw_value('mode') in modes else None
 
     @property
-    def current_temperature(self):
+    def native_current_temperature(self):
         return number(self.raw_value('temp_current'))
 
     @property
-    def target_temperature(self):
+    def native_target_temperature(self):
         return number(self.raw_value('temp_set')) if self.caps.get('temperature') else None
+
+    if not hasattr(ClimateEntity, 'native_current_temperature'):
+        # HA 2026.10 and older still use pre-native climate properties.
+        _attr_temperature_unit = _attr_native_temperature_unit
+        current_temperature = native_current_temperature
+        target_temperature = native_target_temperature
 
     @property
     def fan_mode(self):

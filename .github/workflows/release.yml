@@ -18,14 +18,25 @@ jobs:
   ha:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '2026.10.4'
+            digest: 23f4dfbb69ce76315dbc4de7915504f1c2dcecd7ca2648113a493a385972e133
+          - version: '2026.12.2'
+            digest: 03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
+    name: HA ${{ matrix.version }} offline
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Exercise the HA worker and config entries offline (HA 2026.12.2)
+      - name: Exercise the HA worker, config entries, permissions and reconfiguration
+        env:
+          HA_IMAGE: ghcr.io/home-assistant/home-assistant@sha256:${{ matrix.digest }}
         run: |
           docker run --rm --network none -v "$PWD:/src:ro" -w /src --entrypoint /bin/sh \
-            ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d -ec '
+            "$HA_IMAGE" -ec '
             python -B -m unittest tests.test_ha_worker -v
             python -B tools/ha_config_entry_probe.py --config /tmp/wizard --wizard
             for input in tests/fixtures/*.json; do

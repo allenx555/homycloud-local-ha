@@ -43,6 +43,21 @@
         "data": {
           "start_over": "返回第一步重新填写"
         }
+      },
+      "reconfigure": {
+        "title": "更换网关 IP 或清单",
+        "description": "填写本户已核实的清单路径。只有网关地址变化时才填写新地址，修改地址会另存新清单并保留原文件。",
+        "data": {
+          "inventory_path": "清单路径",
+          "gateway": "新网关 IPv4（可选）"
+        }
+      },
+      "apply": {
+        "title": "核对变更并重新连接",
+        "description": "新清单提供 {count} 个实体，新增 {added} 个，不再提供 {removed} 个。提交将短暂卸载网关并进行只读验证。验证成功后清空控制授权。",
+        "data": {
+          "start_over": "返回修改"
+        }
       }
     },
     "error": {
@@ -54,25 +69,29 @@
       "runtime_incompatible": "当前平台没有匹配的 DDS 运行时，请检查 Python、CPU 架构和 Linux libc。",
       "runtime_conflict": "已加载其他版本的 DDS，请检查依赖并重启 HA。",
       "runtime_corrupt": "DDS 运行时加载或校验失败，请重新安装本项目的完整发布包。",
-      "dds_error": "DDS 启动失败，请检查网卡和 DDS XML。"
+      "dds_error": "DDS 启动失败，请检查网卡和 DDS XML。",
+      "busy": "暂时无法卸载集成，请稍后重试。"
     },
     "abort": {
       "single_instance_allowed": "每个 HA 实例仅支持一个网关。",
-      "already_configured": "已经添加过此网关。"
+      "already_configured": "已经添加过此网关。",
+      "reconfigure_successful": "清单已更新。核对状态后可重新授权控制。"
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "设备控制",
-        "description": "开启后允许操作真实设备。请先核对名称、灯路和窗帘方向。变更清单后需重新启用。",
+        "description": "只勾选已核实的实体。空调实体可操作电源，窗帘须确认方向。清单变更后需要重新授权。",
         "data": {
-          "enable_control": "启用设备控制"
+          "enable_control": "启用设备控制",
+          "allowed_controls": "允许控制的实体"
         }
       }
     },
     "error": {
-      "cannot_connect": "没有匹配的设备响应。请检查局域网、家庭分区和设备 ID。"
+      "cannot_connect": "没有匹配的设备响应。请检查局域网、家庭分区和设备 ID。",
+      "select_controls": "请至少勾选一个可控实体。"
     }
   },
   "selector": {

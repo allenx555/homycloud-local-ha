@@ -16,20 +16,22 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 sys.modules['awscrt']=None
 from homeassistant.core import HomeAssistant
 from homeassistant import loader
-from homeassistant.config_entries import ConfigEntries, ConfigEntry, ConfigEntryState, SOURCE_USER
+from homeassistant.config_entries import ConfigEntries, ConfigEntry, ConfigEntryState, SOURCE_USER, SOURCE_RECONFIGURE
 from homeassistant.helpers import entity_registry as er, device_registry as dr
 from homeassistant.exceptions import HomeAssistantError
 from custom_components.homycloud_local.protocol.state import StateStore
 from custom_components.homycloud_local.protocol.client import DdsClient
 from custom_components.homycloud_local.runtime import load_runtime
+from custom_components.homycloud_local.protocol.probe import ProbeError
+from custom_components.homycloud_local.diagnostics import async_get_config_entry_diagnostics
+from custom_components.homycloud_local.permissions import controls
 
 
 class FakeDds:
     writes=0
     def __init__(self,**kwargs):
         self.devices=kwargs['devices'];self.store=StateStore();self.changed=True
-        self.read_only=True; self.change=None; self.matched={}
-        assert kwargs['read_only'] is True
+        self.read_only=kwargs['read_only']; self.change=None; self.matched={}
     def start(self):
         for device in self.devices:
             for key in device.get('query_keys',list(device['entities'])):
@@ -66,6 +68,56 @@ async def wait_online(entry,expected):
         if len(entry.runtime_data.data['online'])==expected:return
         await asyncio.sleep(.2)
     raise AssertionError('Not all configured devices responded')
+
+
+async def reconfigure_probe(hass, entry, config, registry, expected_devices):
+    """Exercise both recovery and successful IP changes using simulated DDS only."""
+    start_ids={e.entity_id for e in registry.entities.values() if e.config_entry_id==entry.entry_id}
+    original=(config/'inventory.json').read_bytes()
+    flow=hass.config_entries.flow
+    step=await flow.async_init('homycloud_local',context={
+        'source':SOURCE_RECONFIGURE,'entry_id':entry.entry_id})
+    assert step['step_id']=='reconfigure'
+    confirm=await flow.async_configure(step['flow_id'],{
+        'inventory_path':'inventory.json','gateway':'192.168.222.11'})
+    assert confirm['step_id']=='apply'
+    with patch('custom_components.homycloud_local.config_flow.probe_inventory',
+               side_effect=ProbeError('cannot_connect')):
+        failed=await flow.async_configure(confirm['flow_id'],{'start_over':False})
+    assert failed['errors']=={'base':'cannot_connect'}, failed.get('errors')
+    assert entry.state==ConfigEntryState.LOADED and entry.data['inventory_path']=='inventory.json'
+    await wait_online(entry,expected_devices)
+    result=await flow.async_configure(failed['flow_id'],{'start_over':False})
+    assert result['type']=='abort' and result['reason']=='reconfigure_successful'
+    await hass.async_block_till_done()
+    await wait_online(entry,expected_devices)
+    assert entry.state==ConfigEntryState.LOADED and entry.runtime_data.read_only
+    assert entry.data['inventory_path']!='inventory.json'
+    assert (config/'inventory.json').read_bytes()==original
+    assert '192.168.222.11' in entry.runtime_data.config['dds_xml']
+    assert not entry.options.get('enable_control')
+    assert start_ids=={e.entity_id for e in registry.entities.values() if e.config_entry_id==entry.entry_id}
+    print(json.dumps({'reconfigure':True,'failed_probe_recovered':True,'preserved_entity_ids':True}))
+
+
+async def permission_probe(hass, entry, options, expected_devices):
+    """Grant exactly one channel, using a fake transport which rejects all writes."""
+    manager=hass.config_entries.options
+    choices=controls(entry.runtime_data.config)
+    key=next(k for k,v in choices.items() if v.entity=='switch_1')
+    denied=await manager.async_configure(options['flow_id'],{
+        'enable_control':True,'allowed_controls':[]})
+    assert denied['errors']=={'base':'select_controls'}
+    accepted=await manager.async_configure(denied['flow_id'],{
+        'enable_control':True,'allowed_controls':[key]})
+    assert accepted['type']=='create_entry'
+    await hass.async_block_till_done()
+    await wait_online(entry,expected_devices)
+    assert not entry.runtime_data.read_only
+    assert entry.runtime_data.grants=={('simulated-0','switch_1','switch_1')}
+    summary=await async_get_config_entry_diagnostics(hass,entry)
+    assert summary['authorized_entities']==1 and 'simulated-0' not in json.dumps(summary)
+    print(json.dumps({'scoped_permission':True,'redacted_diagnostics':True}))
 
 
 async def main(config,inventory,real_dds=False,wizard=False):
@@ -145,6 +197,12 @@ async def main(config,inventory,real_dds=False,wizard=False):
                     pass
                 else:
                     raise AssertionError('Read-only HA service was not rejected')
+            summary=await async_get_config_entry_diagnostics(hass,entry)
+            assert summary['devices']==expected_devices and summary['read_only']
+            assert 'inventory_path' not in json.dumps(summary)
+            if wizard:
+                await permission_probe(hass,entry,options,expected_devices)
+                await reconfigure_probe(hass,entry,config,registry,expected_devices)
             old=entry.runtime_data
             assert await hass.config_entries.async_reload(entry.entry_id)
             await wait_online(entry,expected_devices)

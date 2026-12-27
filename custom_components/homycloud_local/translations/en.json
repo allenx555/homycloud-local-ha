@@ -43,6 +43,21 @@
         "data": {
           "start_over": "Start over instead of continuing"
         }
+      },
+      "reconfigure": {
+        "title": "Change gateway IP or inventory",
+        "description": "Use a trusted local file. Enter the new gateway address only if needed. Updating an address creates a new file and keeps the previous one.",
+        "data": {
+          "inventory_path": "Inventory path",
+          "gateway": "New gateway IPv4 (optional)"
+        }
+      },
+      "apply": {
+        "title": "Check changes and reconnect",
+        "description": "The inventory has {count} entities, {added} added and {removed} no longer provided. Confirming briefly unloads the gateway to test a read-only connection. Success clears all control permissions.",
+        "data": {
+          "start_over": "Edit again"
+        }
       }
     },
     "error": {
@@ -54,25 +69,29 @@
       "runtime_incompatible": "No matching DDS runtime. Check Python, CPU and Linux libc.",
       "runtime_conflict": "Another DDS version is loaded. Check dependencies and restart HA.",
       "runtime_corrupt": "The DDS runtime failed to load or verify. Reinstall the official project ZIP.",
-      "dds_error": "DDS could not start. Check the network interface and DDS XML."
+      "dds_error": "DDS could not start. Check the network interface and DDS XML.",
+      "busy": "Cannot unload the integration. Wait and try again."
     },
     "abort": {
       "single_instance_allowed": "One gateway is supported per HA instance.",
-      "already_configured": "Already configured."
+      "already_configured": "Already configured.",
+      "reconfigure_successful": "Inventory updated. Verify states before granting any controls."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Device control",
-        "description": "Check names, channels and directions before allowing real commands. Changes to inventory require confirmation again.",
+        "description": "Choose only entities you have checked. A climate entity can power on its AC. Confirm each curtain's direction. A changed inventory requires new grants.",
         "data": {
-          "enable_control": "Enable device control"
+          "enable_control": "Enable device control",
+          "allowed_controls": "Allow commands for these entities"
         }
       }
     },
     "error": {
-      "cannot_connect": "No matching device response. Check the LAN, partition and device IDs."
+      "cannot_connect": "No matching device response. Check the LAN, partition and device IDs.",
+      "select_controls": "Select at least one controllable entity."
     }
   },
   "selector": {

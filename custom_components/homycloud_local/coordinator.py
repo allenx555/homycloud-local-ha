@@ -10,7 +10,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .const import NAME
 from .protocol.client import DdsClient
 from .protocol.native import NativeError
-from .runtime import fingerprint
+from .permissions import granted
 from .protocol.state import validate_command
 from .protocol.feedback import confirmed
 
@@ -34,8 +34,9 @@ class HomyCoordinator(DataUpdateCoordinator):
         super().__init__(hass, _LOGGER, name=NAME, config_entry=entry)
         self.config = config
         self.devices = {d['id']: d for d in config['devices']}
-        self.read_only = not (entry.options.get('enable_control') is True
-                              and entry.options.get('inventory_digest') == fingerprint(config))
+        self.grants = granted(config, entry.options)
+        self.read_only = not self.grants
+        self.failures = 0
         self._stop = threading.Event()
         self._worker = None
         self._ready = None
@@ -51,9 +52,11 @@ class HomyCoordinator(DataUpdateCoordinator):
             await self.async_stop()
             raise
 
-    async def async_command(self, did, key, value):
+    async def async_command(self, did, key, value, *, source=None):
         if self.read_only:
             raise HomeAssistantError('HomyCloud is read-only; device control is disabled')
+        if (did, source or key, key) not in self.grants:
+            raise HomeAssistantError('Control has not been granted to this entity')
         if self._stop.is_set() or not self._worker or self._worker.done():
             raise HomeAssistantError('HomyCloud worker is not running')
         if did not in self.data['online']:
@@ -90,6 +93,7 @@ class HomyCoordinator(DataUpdateCoordinator):
             self._ready.set_result(True)
 
     def _failed(self, failure=None):
+        self.failures += 1
         if not self._ready.done():
             self._ready.set_exception(failure or RuntimeError('DDS startup failed'))
         self.async_set_updated_data({'values': self.data['values'], 'online': []})
@@ -152,7 +156,7 @@ class HomyCoordinator(DataUpdateCoordinator):
                             client.request(did)
                             due[did] = now+30
                     if changed or completed or now-last_publish >= 5:
-                        snapshot = {'values': client.store.snapshot(),
+                        snapshot = {'values': client.store.snapshot(), 'matched':list(client.matched),
                                     'online': [did for did,seen in client.store.last_seen.items() if now-seen < 95]}
                         self.hass.loop.call_soon_threadsafe(self._publish, snapshot, tuple(completed))
                         last_publish = now
@@ -160,8 +164,8 @@ class HomyCoordinator(DataUpdateCoordinator):
                 self._drain(pending, 'DDS runtime unavailable')
                 self.hass.loop.call_soon_threadsafe(self._failed, NativeError(str(exc)))
                 break
-            except Exception:
-                _LOGGER.exception('DDS worker failed; commands are not replayed after reconnect')
+            except Exception as exc:
+                _LOGGER.warning('DDS worker failed (%s), commands will not be replayed', type(exc).__name__)
                 self._drain(pending, 'DDS connection lost; command was not retried')
                 self.hass.loop.call_soon_threadsafe(self._failed)
             finally:

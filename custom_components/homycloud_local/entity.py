@@ -35,7 +35,7 @@ class HomyEntity(CoordinatorEntity):
         return self.coordinator.data['values'].get(self.did, {}).get(key or self.key)
 
     async def send(self, key, value):
-        await self.coordinator.async_command(self.did, key, value)
+        await self.coordinator.async_command(self.did, key, value, source=self.key)
 
 
 def add_platform(entry, async_add_entities, platform, entity_class):

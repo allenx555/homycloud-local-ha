@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 from custom_components.homycloud_local.protocol.state import StateStore, validate_command
 from custom_components.homycloud_local.runtime import fingerprint
+from custom_components.homycloud_local.permissions import controls
 
 HA_AVAILABLE = importlib.util.find_spec('homeassistant') is not None
 if HA_AVAILABLE:
@@ -24,6 +25,7 @@ class FakeDds:
         self.devices={d['id']:d for d in kwargs['devices']}
         self.store=StateStore();self.read_only=kwargs['read_only']
         self.commands=[];self.pending=[];self.stamp=1;self.feedback=True
+        self.matched={}
         type(self).instances.append(self)
 
     def start(self):
@@ -37,7 +39,8 @@ class FakeDds:
             self.store.update(did,key,raw,self.stamp)
         return True
 
-    def request(self,did):pass
+    def request(self,did):
+        self.matched[did] = set(self.store.values[did])
 
     def command(self,did,key,value):
         if self.read_only:raise AssertionError('Write from read-only worker')
@@ -62,6 +65,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
                         'modes':{'off':None,'cool':'cold','heat':'heat','auto':'auto'}}}
         config={'devices':[device],'partition':'fixture','dds_xml':'unused'}
         self.entry.options['inventory_digest'] = fingerprint(config)
+        self.entry.options['allowed_controls'] = list(controls(config))
         self.coordinator=HomyCoordinator(self.hass,self.entry,config)
         self.patcher=patch('custom_components.homycloud_local.coordinator.DdsClient',FakeDds)
         self.patcher.start()
@@ -91,11 +95,11 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         await entity.async_set_fan_mode('medium')
         await entity.async_set_temperature(temperature=22)
         self.assertEqual(entity.fan_mode,'medium')
-        self.assertEqual(entity.target_temperature,22)
+        self.assertEqual(entity.native_target_temperature,22)
         self.assertEqual(str(entity.hvac_mode),'heat')
         for target in [23,24,25]:
             await entity.async_set_temperature(temperature=target)
-            self.assertEqual(entity.target_temperature,target)
+            self.assertEqual(entity.native_target_temperature,target)
 
     async def test_missing_feedback_times_out_without_replay(self):
         self.client.feedback=False
@@ -110,6 +114,17 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.entry.options={'enable_control':True}
         legacy = HomyCoordinator(self.hass,self.entry,self.coordinator.config)
         self.assertTrue(legacy.read_only)
+
+    async def test_unauthorized_entity_and_direct_calls_cannot_reach_worker(self):
+        self.coordinator.grants=frozenset({('fixture','switch','switch')})
+        climate=HomyClimate(self.coordinator,'fixture','ac')
+        with self.assertRaises(HomeAssistantError):
+            await climate.async_turn_on()
+        with self.assertRaises(HomeAssistantError):
+            await self.coordinator.async_command('fixture','temp_set',24)
+        self.assertEqual(self.client.commands,[])
+        await self.coordinator.async_command('fixture','switch',True)
+        self.assertEqual(self.client.commands,[('switch',True)])
 
     async def test_pending_request_fails_on_unload_and_readonly_rejects(self):
         self.coordinator.read_only=True
