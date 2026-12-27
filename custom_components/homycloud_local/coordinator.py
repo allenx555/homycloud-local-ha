@@ -13,6 +13,7 @@ from .protocol.native import NativeError
 from .permissions import granted
 from .protocol.state import validate_command
 from .protocol.feedback import confirmed
+from .protocol.zigbee import ZigbeeReadback, merged_snapshot, property_available
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ class HomyCoordinator(DataUpdateCoordinator):
             raise HomeAssistantError('Control has not been granted to this entity')
         if self._stop.is_set() or not self._worker or self._worker.done():
             raise HomeAssistantError('HomyCloud worker is not running')
-        if did not in self.data['online']:
+        if not property_available(self.data, did, key):
             raise HomeAssistantError('Device is offline')
         expected = validate_command(self.devices[did], key, value)
         future = self.hass.loop.create_future()
@@ -111,6 +112,8 @@ class HomyCoordinator(DataUpdateCoordinator):
     def _run(self):
         pending = []
         while not self._stop.is_set():
+            readback = (ZigbeeReadback(self.config['zigbee_readback'])
+                        if self.config.get('zigbee_readback') else None)
             client = DdsClient(devices=list(self.devices.values()), partition=self.config['partition'],
                                xml=self.config['dds_xml'], read_only=self.read_only)
             try:
@@ -120,13 +123,18 @@ class HomyCoordinator(DataUpdateCoordinator):
                 last_publish = 0
                 while not self._stop.wait(.1):
                     changed = client.poll()
+                    if readback is not None:
+                        readback.poll()
                     now = time.monotonic()
                     remaining = []
                     completed = []
                     for item in pending:
                         if item.future.cancelled():
                             continue
-                        if confirmed(client.store.values.get(item.did,{}), item.key, item.expected, item.issued_at, item.baseline):
+                        samples = (readback.feedback(item.did, now)
+                                   if readback and readback.manages(item.did, item.key)
+                                   else client.store.values.get(item.did, {}))
+                        if confirmed(samples, item.key, item.expected, item.issued_at, item.baseline):
                             completed.append(item)
                         elif now >= item.deadline:
                             self._complete(item, 'No matching device feedback; command was not retried')
@@ -143,12 +151,17 @@ class HomyCoordinator(DataUpdateCoordinator):
                         if any(p.did == item.did and p.key == item.key for p in pending):
                             self._complete(item, 'A command for this property is already pending')
                             continue
-                        if now-client.store.last_seen.get(item.did,float('-inf')) >= 95:
+                        radio_key = readback is not None and readback.manages(item.did, item.key)
+                        if (radio_key and item.key not in readback.samples(item.did, now)
+                                or not radio_key and now-client.store.last_seen.get(item.did,float('-inf')) >= 95):
                             self._complete(item, 'Device is offline; command was not sent')
                             continue
-                        item.baseline = dict(client.store.values.get(item.did,{}))
+                        item.baseline = dict(readback.samples(item.did, now) if radio_key
+                                             else client.store.values.get(item.did, {}))
                         item.issued_at = time.monotonic()
                         client.command(item.did, item.key, item.value)
+                        if radio_key:
+                            readback.request_now(item.did, item.key)
                         pending.append(item)
                         due[item.did] = min(due[item.did], now+.5)
                     for did in self.devices:
@@ -156,8 +169,8 @@ class HomyCoordinator(DataUpdateCoordinator):
                             client.request(did)
                             due[did] = now+30
                     if changed or completed or now-last_publish >= 5:
-                        snapshot = {'values': client.store.snapshot(), 'matched':list(client.matched),
-                                    'online': [did for did,seen in client.store.last_seen.items() if now-seen < 95]}
+                        snapshot = merged_snapshot(client.store, readback, now)
+                        snapshot['matched'] = list(client.matched)
                         self.hass.loop.call_soon_threadsafe(self._publish, snapshot, tuple(completed))
                         last_publish = now
             except NativeError as exc:
@@ -169,6 +182,8 @@ class HomyCoordinator(DataUpdateCoordinator):
                 self._drain(pending, 'DDS connection lost; command was not retried')
                 self.hass.loop.call_soon_threadsafe(self._failed)
             finally:
+                if readback is not None:
+                    readback.close()
                 client.close()
             self._stop.wait(5)
         self._drain(pending, 'Integration stopped; command was not sent again')

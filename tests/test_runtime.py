@@ -61,3 +61,18 @@ class RuntimeTests(unittest.TestCase):
         for flag in (False, True):
             device['invert_position'] = flag
             self.assertIs(validate_inventory(valid)['devices'][0]['invert_position'], flag)
+
+    def test_optional_readback_keeps_only_validated_configuration(self):
+        from .test_zigbee import fixture
+        devices, readback = fixture()
+        devices[0]['name'] = 'Test panel'
+        for key,entity in devices[0]['entities'].items():
+            entity['name'] = key
+        readback['mqtt_password'] = 'discard-test-secret'
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'private.json'
+            path.write_text(json.dumps({'devices':devices,'partition':'fixture','dds_xml':'<CycloneDDS/>',
+                                        'zigbee_readback':readback}),encoding='utf-8')
+            loaded=load_runtime(path)
+            self.assertEqual(loaded['zigbee_readback']['host'], '192.0.2.1')
+            self.assertNotIn('mqtt_password',loaded['zigbee_readback'])

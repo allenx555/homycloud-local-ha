@@ -135,5 +135,11 @@ def validate_inventory(config):
         collect_schedule_links(devices)
     except ValueError:
         raise InventoryError('schedule_entities') from None
-    require('zigbee_readback' not in config, 'zigbee_readback')
-    return {key: config[key] for key in ('devices', 'partition', 'dds_xml')}
+    result = {key: config[key] for key in ('devices', 'partition', 'dds_xml')}
+    if 'zigbee_readback' in config:
+        from .protocol.zigbee import validate_readback
+        try:
+            result['zigbee_readback'] = validate_readback(config['zigbee_readback'], devices)
+        except (ValueError, TypeError):
+            raise InventoryError('zigbee_readback') from None
+    return result

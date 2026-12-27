@@ -145,3 +145,56 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(entity.value,(int,float))
         self.assertIsInstance(entity.state,(int,float))
         self.assertIsInstance(str(entity.state),str)
+
+    async def test_radio_property_waits_for_physical_feedback_and_expires_independently(self):
+        from .test_zigbee import fixture, report
+        from custom_components.homycloud_local.protocol.zigbee import (
+            ZigbeeReadback, validate_readback, property_available,
+        )
+        await self.coordinator.async_stop()
+        devices, raw = fixture()
+        for key, spec in devices[0]['entities'].items():
+            spec['name'] = key
+        self.coordinator.devices['fixture']['entities'].update(devices[0]['entities'])
+        self.coordinator.config['zigbee_readback'] = validate_readback(raw, devices)
+        self.entry.options['inventory_digest'] = fingerprint(self.coordinator.config)
+        self.entry.options['allowed_controls'] = list(controls(self.coordinator.config))
+        instances = []
+        class PhysicalRadio(ZigbeeReadback):
+            def __init__(self, config):
+                super().__init__(config)
+                self.physical = '0x00'; self.enabled = True
+                self.subscribed = True; self.closed = False
+                instances.append(self)
+            def poll(self):
+                if self.enabled:
+                    self.receive(self.topic, __import__('json').dumps(report(raw=self.physical)).encode())
+            def close(self):
+                self.closed = True
+                super().close()
+        with patch('custom_components.homycloud_local.coordinator.ZigbeeReadback', PhysicalRadio):
+            # Construct a new worker: stopped coordinators cannot be restarted.
+            self.coordinator=HomyCoordinator(self.hass,self.entry,self.coordinator.config)
+            await self.coordinator.async_start()
+            await asyncio.sleep(.3)
+            radio = instances[-1]
+            self.assertEqual(self.coordinator.data['values']['fixture']['switch_1'], 'false')
+            self.assertTrue(property_available(self.coordinator.data, 'fixture', 'switch_1'))
+            task=asyncio.create_task(self.coordinator.async_command('fixture','switch_1',True))
+            try:
+                await asyncio.sleep(.4)
+                self.assertFalse(task.done())  # DDS already echoed true, physical state is still false
+                radio.physical = '0x01'
+                await asyncio.wait_for(task, 2)
+                self.assertEqual(self.coordinator.data['values']['fixture']['switch_1'], 'true')
+                radio.enabled = False
+                radio._disconnected(None,None,None,None,None)
+                await asyncio.sleep(.3)
+                self.assertFalse(property_available(self.coordinator.data, 'fixture', 'switch_1'))
+                with self.assertRaises(HomeAssistantError):
+                    await self.coordinator.async_command('fixture','switch_1',False)
+            finally:
+                await self.coordinator.async_stop()
+                if not task.done():
+                    await asyncio.gather(task,return_exceptions=True)
+                self.assertTrue(radio.closed)

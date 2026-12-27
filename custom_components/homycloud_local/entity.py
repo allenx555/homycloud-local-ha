@@ -3,6 +3,7 @@ import math
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
+from .protocol.zigbee import property_available
 
 
 def number(value):
@@ -29,7 +30,7 @@ class HomyEntity(CoordinatorEntity):
 
     @property
     def available(self):
-        return self.did in self.coordinator.data['online']
+        return property_available(self.coordinator.data, self.did, self.key)
 
     def raw_value(self, key=None):
         return self.coordinator.data['values'].get(self.did, {}).get(key or self.key)

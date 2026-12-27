@@ -59,6 +59,16 @@ class PermissionTests(unittest.TestCase):
 
 
 class ReconfigureTests(unittest.TestCase):
+    def test_radio_follows_only_the_same_gateway(self):
+        source=generate_inventory(household('panel_1'))
+        source['zigbee_readback']={'host':'192.168.222.10','gateway_eui':'0000000000000001',
+            'devices':{'fixture-0':{'eui64':'0000000000000002','endpoints':{'1':'switch_1'}}}}
+        changed=change_gateway(source,'192.168.222.25')
+        self.assertEqual(changed['zigbee_readback']['host'],'192.168.222.25')
+        source['zigbee_readback']['host']='192.168.222.20'
+        changed=change_gateway(source,'192.168.222.25')
+        self.assertEqual(changed['zigbee_readback']['host'],'192.168.222.20')
+
     def test_new_ip_preserves_previous_file_ids_and_attributes(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)/'inventory.json'
