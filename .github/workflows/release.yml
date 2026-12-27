@@ -156,10 +156,15 @@ jobs:
           (cd dist && sha256sum --check SHA256SUMS)
           mkdir -p "$RUNNER_TEMP/site/custom_components/homycloud_local"
           unzip -q dist/homycloud_local.zip -d "$RUNNER_TEMP/site/custom_components/homycloud_local"
-          cp tools/verify_packaged_runtime.py "$RUNNER_TEMP/site/"
+          cp tools/verify_packaged_runtime.py tools/ha_packaged_probe.py "$RUNNER_TEMP/site/"
           docker run --rm --network none -v "$RUNNER_TEMP/site:/check:ro" -w /check --entrypoint python \
             ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d \
             -B verify_packaged_runtime.py
+      - name: Load the packaged integration and native DDS together in a clean HA instance
+        run: |
+          docker run --rm --network none -v "$RUNNER_TEMP/site:/check:ro" -w /check --entrypoint python \
+            ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d \
+            -B ha_packaged_probe.py
       - name: Verify registry preservation through upgrade, rollback and upgrade again
         if: matrix.runner == 'ubuntu-24.04'
         run: |
