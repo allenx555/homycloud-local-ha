@@ -17,3 +17,9 @@ dist/
 *.apk
 *.pcap
 *.pcapng
+
+# Home-specific exports and upgrade copies. Only tracked examples use *.example.json.
+inventory.json
+home.json
+*.bak
+*.backup

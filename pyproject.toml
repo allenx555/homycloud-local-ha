@@ -1,6 +1,6 @@
 [project]
 name = "homycloud-local-ha"
-version = "0.3.1"
+version = "0.4.0"
 description = "Local HomyCloud DDS integration for Home Assistant"
 requires-python = ">=3.13"
 [tool.ruff]

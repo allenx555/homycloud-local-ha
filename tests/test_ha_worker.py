@@ -103,6 +103,14 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
             await self.coordinator.async_command('fixture','switch',True)
         self.assertEqual(self.client.commands,[('switch',True)])
 
+    async def test_inventory_change_revokes_legacy_and_bound_control(self):
+        config = dict(self.coordinator.config,partition='other-fixture')
+        changed = HomyCoordinator(self.hass,self.entry,config)
+        self.assertTrue(changed.read_only)
+        self.entry.options={'enable_control':True}
+        legacy = HomyCoordinator(self.hass,self.entry,self.coordinator.config)
+        self.assertTrue(legacy.read_only)
+
     async def test_pending_request_fails_on_unload_and_readonly_rejects(self):
         self.coordinator.read_only=True
         with self.assertRaises(HomeAssistantError):

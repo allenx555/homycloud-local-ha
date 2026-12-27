@@ -8,8 +8,9 @@
 
 ```sh
 git push origin main
-git tag v0.3.0
-git push origin v0.3.0
+# 先等待 main 的 HA 测试与发布 ZIP 双架构测试通过；只对新版本打标签
+git tag -a "$NEW_TAG" -m "HomyCloud $NEW_TAG"
+git push origin "refs/tags/$NEW_TAG"
 ```
 
 tag 必须以 `v` 开头并带完整三段版本号。例如 `v0.3.0` 发布正式版本，`v0.3.1-rc.1`、`v0.3.1-beta.1`、`v0.3.1-dev.1` 发布预发布版本。不要移动已经发布的 tag；修复后使用新版本号。
@@ -24,7 +25,7 @@ tag 必须以 `v` 开头并带完整三段版本号。例如 `v0.3.0` 发布正�
 
 手动安装时，应将 ZIP 内容解压到 HA 配置目录的 `custom_components/homycloud_local/`，不要直接解压到配置根目录。已有私有设备清单不在发布包中。
 
-这个组件 ZIP 不包含 CycloneDDS 原生依赖，也不是包含运行时的一键安装包。新安装仍需准备匹配 HA Python、CPU 和系统的兼容 wheel，参见 [依赖构建说明](../packaging/BUILDING.md) 和 [离线候选包说明](OFFLINE_CANDIDATE.md)。已有兼容运行时可以继续使用，不必为每个集成 tag 重编译 DDS。
+0.4.0 起，发布 ZIP 内含匹配的 CycloneDDS 原生库和绑定。CI 还发布两个独立 wheel 便于开发验证，普通安装无需单独下载。参见[依赖构建说明](../packaging/BUILDING.md)。早期 0.3.x ZIP 不含运行时。
 
 ## 检查与重跑
 
@@ -38,7 +39,7 @@ Release 发布使用 GitHub 自动提供的 `GITHUB_TOKEN`，只给发布 job `c
 
 ```sh
 python -m pip install packaging==25.0
-python tools/build_release.py --tag v0.3.0 --output local/release-check
+python tools/build_release.py --tag v0.4.0 --wheel-dir local/wheels-ci --output local/release-check
 ```
 
 输出目录必须不存在。这个命令只生成本地文件，不上传、创建 tag 或发布 Release。
@@ -47,4 +48,4 @@ python tools/build_release.py --tag v0.3.0 --output local/release-check
 
 ## HACS
 
-根目录 `hacs.json` 指定 `zip_release: true` 和 `filename: homycloud_local.zip`，HACS 从 Release 下载组件附件。发布前同步源码 manifest 和 pyproject 的版本号；首次安装仍需自行准备 DDS 运行时和私有清单，详见 README。HACS 配置要求参考 [官方文档](https://www.hacs.xyz/docs/publish/integration/)。
+根目录 `hacs.json` 指定 `zip_release: true` 和 `filename: homycloud_local.zip`，HACS 从 Release 下载组件附件。发布前同步源码 manifest 和 pyproject 的版本号；首次安装需自行准备本户资料并通过只读握手，详见 README。HACS 配置要求参考 [官方文档](https://www.hacs.xyz/docs/publish/integration/)。

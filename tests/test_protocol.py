@@ -60,6 +60,22 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(store.snapshot()['a']['temp_set'],'18')
         self.assertFalse(store.update('a','temp_set','17',None))
 
+    def test_only_declared_query_fields_prove_a_connection(self):
+        from types import SimpleNamespace as S
+        import time
+        client=DdsClient(devices=[{'id':'d','entities':{'switch':{}}}],partition='fixture',xml='unused')
+        client.pending['r']=('d',time.monotonic())
+        client.report=S(take=lambda n:[])
+        def reply(payload):
+            client.response=S(take=lambda n:[S(deviceId='d',messageId='r',dpResultArr=payload)])
+            return client.poll()
+        for body in ('{"unrelated":{"value":42}}','{"switch":{"value":null}}'):
+            self.assertFalse(reply(body))
+            self.assertFalse(client.matched)
+        self.assertTrue(reply('{"switch":{"value":false}}'))
+        self.assertEqual(client.matched,{'d':{'switch'}})
+        self.assertEqual(client.store.snapshot()['d']['switch'],'false')
+
     def test_conflicting_equal_timestamp_does_not_change_state(self):
         store=StateStore();store.update('a','control','stop',200)
         self.assertFalse(store.update('a','control','open',200))

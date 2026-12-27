@@ -1,5 +1,23 @@
 # DDS 原生 wheel 构建
 
+## 0.4.0 起的双架构构建
+
+构建任务在 GitHub 原生 Linux ARM64 和 x86-64 runner 上分别运行。工具按 `inputs.lock.json` 下载并校验上游 C 和 Python 源码、两个兼容补丁及构建工具。Dockerfile.native 固定了官方 Python 多架构镜像摘要。Alpine 编译器通过该镜像信任的 apk 仓库安装，包版本会随仓库更新。编译阶段断网。当前不保证不同时间的二进制逐字节一致。
+
+在对应架构的新目录中复现，两个架构的产物可放进同一 wheels 目录。
+
+```sh
+python3 tools/prepare_ci_runtime.py local/native
+docker build -t homycloud-native -f local/native/Dockerfile.native local/native
+mkdir -p local/wheels-ci
+docker run --rm --network none -v "$PWD/local/wheels-ci:/build/wheels" homycloud-native
+python tools/build_release.py --wheel-dir local/wheels-ci --output local/release-preview
+```
+
+发布时把两个带原生库和上游许可文件的 wheel 解包至组件内的独立 `_native/<tag>/`，同时将 wheel 放到 Release 附件。初次加载根据 packaging 的运行时标签选择唯一匹配版本，逐文件核对哈希，在后台线程导入后恢复 Python 搜索路径。组件不会在线安装、修改系统 site-packages 或覆盖现有 deps 目录。不混用进程内已经加载的其他版本。
+
+## 早期 ARM64 离线构建流程
+
 当前构建目标是 CPython 3.14、Linux aarch64、musl 1.2。其他平台需要单独构建和验证，不能通过改文件名或 wheel 标签获得兼容性。
 
 ## 构建输入
