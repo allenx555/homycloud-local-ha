@@ -52,3 +52,23 @@ def save_change(root, relative, original, config):
 def entity_keys(config):
     return {(d['id'], key, spec['component'])
             for d in config['devices'] for key,spec in d['entities'].items()}
+
+
+def change_counts(previous, current):
+    """Preview only totals. Do not expose names, addresses or device IDs."""
+    def index(config):
+        return {(d['id'], key, spec['component']): (
+            (d['name'], spec['name']),
+            ({k:v for k,v in spec.items() if k != 'name'},
+             d.get('invert_position', False) if spec['component']=='cover' else None,
+             d.get('hvac') if spec['component']=='climate' else None),
+        ) for d in config['devices'] for key,spec in d['entities'].items()}
+
+    before, after = index(previous), index(current)
+    common = before.keys() & after.keys()
+    return {
+        'added': len(after.keys() - before.keys()),
+        'removed': len(before.keys() - after.keys()),
+        'renamed': sum(before[k][0] != after[k][0] for k in common),
+        'changed': sum(before[k][1] != after[k][1] for k in common),
+    }

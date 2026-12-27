@@ -5,10 +5,10 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import DOMAIN, NAME
-from .inventory import InventoryError, validate_inventory, validate_partition
-from .permissions import controls
+from .inventory import SCHEMA_VERSION, InventoryError, validate_inventory, validate_partition
+from .permissions import can_authorize, controls
 from .profiles import PROFILES, expand_device, network_xml
-from .reconfigure import entity_keys, prepare_change, save_change
+from .reconfigure import change_counts, entity_keys, prepare_change, save_change
 from .protocol.native import NativeError
 from .protocol.probe import ProbeError, probe_inventory
 from .runtime import fingerprint, inventory_path, load_runtime, save_new
@@ -82,7 +82,8 @@ class HomyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             try:
                 xml = network_xml(user_input['gateway'].strip(), user_input.get('interface','').strip())
                 validate_partition(user_input['partition'].strip())
-                self._config = {'partition':user_input['partition'].strip(), 'dds_xml':xml, 'devices':[]}
+                self._config = {'schema_version':SCHEMA_VERSION, 'partition':user_input['partition'].strip(),
+                                'dds_xml':xml, 'devices':[]}
                 return await self.async_step_device()
             except InventoryError as exc:
                 errors['base'], field = _error(exc)
@@ -154,6 +155,8 @@ class HomyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             }), errors=errors, description_placeholders={
                 'field':field, 'configured':str(self._report.configured),
                 'matched':str(self._report.matched), 'attributes':str(self._report.attributes),
+                'missing':str(self._report.requested_fields - self._report.attributes),
+                'queried':str(self._report.queried_devices),
                 'entities':str(sum(len(d['entities']) for d in self._config['devices']))})
 
     async def async_step_reconfigure(self, user_input=None):
@@ -178,8 +181,9 @@ class HomyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
         errors, field = {}, ''
         coordinator = getattr(entry, 'runtime_data', None)
-        before = entity_keys(coordinator.config) if coordinator else None
         after = entity_keys(self._config)
+        counts = (change_counts(coordinator.config, self._config) if coordinator else
+                  dict.fromkeys(('added', 'removed', 'renamed', 'changed'), '?'))
         if user_input is not None:
             if user_input.get('start_over'):
                 return await self.async_step_reconfigure()
@@ -192,8 +196,7 @@ class HomyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required('start_over', default=False):bool,
             }), errors=errors, description_placeholders={
                 'field':field, 'count':str(len(after)),
-                'added':str(len(after - before)) if before is not None else '?',
-                'removed':str(len(before - after)) if before is not None else '?'})
+                **{key:str(value) for key,value in counts.items()}})
 
     async def _apply_change(self, entry):
         manager = self.hass.config_entries
@@ -224,30 +227,42 @@ class HomyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class HomyOptionsFlow(config_entries.OptionsFlow):
     def __init__(self, entry):
         self._entry = entry
+        self._presented = None
 
     async def async_step_init(self, user_input=None):
         errors = {}
         coordinator = getattr(self._entry, 'runtime_data', None)
         choices = controls(coordinator.config) if coordinator else {}
         enabled = bool(coordinator and not coordinator.read_only)
-        selected = self._entry.options.get('allowed_controls', []) if enabled else []
+        digest = fingerprint(coordinator.config) if coordinator else None
+        selected = [token for token, item in choices.items() if enabled and any(
+            (item.did, item.entity, key) in coordinator.grants for key in item.keys)]
+        covers = {token for token, item in choices.items() if item.platform == 'cover'}
         if user_input is not None:
             if not user_input['enable_control']:
                 return self.async_create_entry(title='', data={'enable_control':False})
             requested = user_input.get('allowed_controls', [])
-            if not requested or any(key not in choices for key in requested):
+            if digest != self._presented:
+                errors['base'] = 'inventory_changed'
+            elif not requested or any(key not in choices for key in requested):
                 errors['base'] = 'select_controls'
+            elif covers.intersection(requested) and not user_input.get('confirm_cover_direction'):
+                errors['base'] = 'confirm_cover_direction'
             elif not coordinator or any(
-                    choices[key].did not in coordinator.data.get('online', [])
+                    not can_authorize(choices[key], coordinator.data)
                     for key in requested if key not in selected):
                 errors['base'] = 'cannot_connect'
             else:
                 return self.async_create_entry(title='', data={
-                    'enable_control':True, 'inventory_digest':fingerprint(coordinator.config),
+                    'enable_control':True, 'inventory_digest':digest,
+                    'cover_direction_confirmed':bool(covers.intersection(requested)),
                     'allowed_controls':sorted(set(requested))})
+        self._presented = digest
         schema = {vol.Required('enable_control', default=enabled):bool}
         if choices:
             schema[vol.Optional('allowed_controls',default=selected)] = selector.SelectSelector(
                 selector.SelectSelectorConfig(multiple=True, options=[
                     {'value':token, 'label':control.label} for token,control in choices.items()]))
+        if covers:
+            schema[vol.Optional('confirm_cover_direction', default=False)] = bool
         return self.async_show_form(step_id='init', data_schema=vol.Schema(schema), errors=errors)

@@ -54,6 +54,14 @@ class RuntimeTests(unittest.TestCase):
                 validate_inventory(case)
             self.assertNotIn('test-panel', str(err.exception))
 
+    def test_versioned_and_legacy_inventories(self):
+        legacy = inventory()
+        self.assertNotIn('schema_version', validate_inventory(legacy))
+        self.assertEqual(validate_inventory(dict(legacy, schema_version=1))['schema_version'], 1)
+        for version in (0, 2, '1', True, None, 1.0):
+            with self.assertRaisesRegex(InventoryError, 'schema_version'):
+                validate_inventory(dict(legacy, schema_version=version))
+
     def test_explicit_cover_direction_is_a_boolean(self):
         valid = inventory()
         device = valid['devices'][0]

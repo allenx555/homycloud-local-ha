@@ -4,6 +4,7 @@ Read-only by default: there is no ChangeAttribute writer in a read-only client.
 No participants, network traffic, or native imports are created at module import.
 """
 import json
+import math
 import time
 from pathlib import Path
 from uuid import uuid4
@@ -14,6 +15,12 @@ TOPIC_NAMES = (
     'LanProto_ReportAttribute', 'LanProto_QueryMultiAttributes',
     'LanProto_ResponseQueryMultiAttributes', 'LanProto_ChangeAttribute',
 )
+
+
+def _valid_value(value):
+    if type(value) is float:
+        return math.isfinite(value)
+    return type(value) in (str, int, bool) and bool(str(value).strip())
 
 
 class DdsClient:
@@ -88,9 +95,14 @@ class DdsClient:
             # DDS lifecycle notifications carry only keys, not attribute data.
             if not getattr(getattr(sample, 'sample_info', None), 'valid_data', True):
                 continue
-            if sample.deviceId in self.devices:
-                changed |= self.store.update(sample.deviceId, sample.dpName,
-                                             sample.dpValue, sample.timeStamp)
+            device = self.devices.get(sample.deviceId)
+            if not device or not _valid_value(sample.dpValue):
+                continue
+            fields = device.get('query_keys', device['entities'])
+            if fields and sample.dpName not in fields and sample.dpName not in device['entities']:
+                continue
+            changed |= self.store.update(sample.deviceId, sample.dpName,
+                                         sample.dpValue, sample.timeStamp)
         for sample in self.response.take(100):
             if not getattr(getattr(sample, 'sample_info', None), 'valid_data', True):
                 continue
@@ -106,8 +118,7 @@ class DdsClient:
                 requested = device.get('query_keys', device['entities'])
                 attributes = [(key, val) for key, val in attrs.items()
                               if (not requested or key in requested) and isinstance(val, dict)
-                              and type(val.get('value')) in (str, int, float, bool)
-                              and str(val['value']).strip()]
+                              and _valid_value(val.get('value'))]
                 if not attributes:
                     # An empty/invalid reply must not hide a later valid reply.
                     # The request still expires through the normal 15s timeout.
@@ -117,7 +128,7 @@ class DdsClient:
                 for key, val in attributes:
                     changed |= self.store.update(sample.deviceId, key, val['value'], val.get('time'),
                                                  queried_at=pending[1])
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, RecursionError):
                 continue
         now = time.monotonic()
         self.pending = {mid: item for mid, item in self.pending.items() if now-item[1] < 15}

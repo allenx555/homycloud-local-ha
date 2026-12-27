@@ -8,6 +8,7 @@ import json
 import platform
 import sys
 
+from custom_components.homycloud_local.check_home import summary
 from custom_components.homycloud_local.protocol.client import DdsClient, TOPIC_NAMES
 from custom_components.homycloud_local.protocol.native import ensure_native, runtime_info
 from custom_components.homycloud_local.protocol.probe import probe_inventory
@@ -62,8 +63,11 @@ def main():
     for count in (1,3):
         devices = [{'id':f'panel-{i}','entities':{'switch_1':{},'switch_2':{}}} for i in range(count)]
         config = {'devices':devices, 'partition':f'fixture-{count}', 'dds_xml':XML}
-        report = probe_inventory(config, factory=LocalPeer, timeout=6)
+        report = probe_inventory(config, factory=LocalPeer, timeout=6, watch=count==1)
         assert (report.matched, report.attributes) == (count,2*count)
+        output = summary(report)
+        assert output['status'] == 'matched' and output['returned_switches'] == 0
+        assert 'fixture-' not in json.dumps(output)
         results.append(report.matched)
     print(json.dumps(dict(runtime_info(), loopback_matches=results, control_writer=False)))
 

@@ -69,12 +69,27 @@ class ProtocolTests(unittest.TestCase):
         def reply(payload):
             client.response=S(take=lambda n:[S(deviceId='d',messageId='r',dpResultArr=payload)])
             return client.poll()
-        for body in ('{"unrelated":{"value":42}}','{"switch":{"value":null}}'):
+        for body in ('{"unrelated":{"value":42}}','{"switch":{"value":null}}',
+                     '{"switch":{"value":NaN}}','{"switch":{"value":1e400}}'):
             self.assertFalse(reply(body))
             self.assertFalse(client.matched)
         self.assertTrue(reply('{"switch":{"value":false}}'))
         self.assertEqual(client.matched,{'d':{'switch'}})
         self.assertEqual(client.store.snapshot()['d']['switch'],'false')
+
+    def test_unrelated_or_empty_reports_do_not_mark_the_device_online(self):
+        from types import SimpleNamespace as S
+        d = {'id':'panel','entities':{'switch_1':{}},'query_keys':['switch_1','mode']}
+        client = DdsClient(devices=[d],partition='home',xml='unused')
+        client.response = S(take=lambda n:[])
+        def report(name, value):
+            return S(deviceId='panel', dpName=name, dpValue=value, timeStamp=1)
+        client.report = S(take=lambda n:[report('other','false'),report('switch_1',' ')])
+        self.assertFalse(client.poll())
+        self.assertNotIn('panel',client.store.last_seen)
+        client.report = S(take=lambda n:[report('mode','cold'),report('switch_1',False)])
+        self.assertTrue(client.poll())
+        self.assertEqual(client.store.snapshot()['panel'],{'mode':'cold','switch_1':'false'})
 
     def test_conflicting_equal_timestamp_does_not_change_state(self):
         store=StateStore();store.update('a','control','stop',200)

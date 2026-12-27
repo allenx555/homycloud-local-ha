@@ -159,10 +159,12 @@ class HomyCoordinator(DataUpdateCoordinator):
                         item.baseline = dict(readback.samples(item.did, now) if radio_key
                                              else client.store.values.get(item.did, {}))
                         item.issued_at = time.monotonic()
+                        # Include a failed send in the disconnect drain. It may already have
+                        # reached the gateway before a subsequent read request failed.
+                        pending.append(item)
                         client.command(item.did, item.key, item.value)
                         if radio_key:
                             readback.request_now(item.did, item.key)
-                        pending.append(item)
                         due[item.did] = min(due[item.did], now+.5)
                     for did in self.devices:
                         if now >= due[did]:
@@ -171,6 +173,7 @@ class HomyCoordinator(DataUpdateCoordinator):
                     if changed or completed or now-last_publish >= 5:
                         snapshot = merged_snapshot(client.store, readback, now)
                         snapshot['matched'] = list(client.matched)
+                        snapshot['matched_fields'] = {did:tuple(keys) for did,keys in client.matched.items()}
                         self.hass.loop.call_soon_threadsafe(self._publish, snapshot, tuple(completed))
                         last_publish = now
             except NativeError as exc:

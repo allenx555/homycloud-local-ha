@@ -6,6 +6,7 @@ from xml.etree import ElementTree as ET
 from .const import PLATFORMS
 from .schedule_links import collect_schedule_links
 
+SCHEMA_VERSION = 1
 MAX_INVENTORY_BYTES = 4 * 1024 * 1024
 HVAC_MODES = {'off', 'auto', 'heat', 'cool', 'heat_cool', 'dry', 'fan_only'}
 
@@ -118,6 +119,8 @@ def validate_partition(partition):
 def validate_inventory(config):
     """Accept legacy inventories, retaining only explicitly used top-level fields."""
     require(isinstance(config, dict), 'root')
+    version = config.get('schema_version', SCHEMA_VERSION)
+    require(type(version) is int and version == SCHEMA_VERSION, 'schema_version')
     validate_partition(config.get('partition'))
     xml = config.get('dds_xml')
     require(text(xml) and '<!DOCTYPE' not in xml.upper() and '<!ENTITY' not in xml.upper(), 'dds_xml')
@@ -136,6 +139,9 @@ def validate_inventory(config):
     except ValueError:
         raise InventoryError('schedule_entities') from None
     result = {key: config[key] for key in ('devices', 'partition', 'dds_xml')}
+    # Leave legacy files untouched, including their permission fingerprints.
+    if 'schema_version' in config:
+        result['schema_version'] = version
     if 'zigbee_readback' in config:
         from .protocol.zigbee import validate_readback
         try:

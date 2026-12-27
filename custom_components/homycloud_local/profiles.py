@@ -2,7 +2,7 @@
 from ipaddress import IPv4Address, IPv4Network
 from xml.etree import ElementTree as ET
 
-from .inventory import InventoryError, require, text, validate_inventory
+from .inventory import SCHEMA_VERSION, InventoryError, require, text, validate_inventory
 
 PROFILES = ('switch', 'panel_1', 'panel_2', 'panel_3', 'panel_4',
             'cover', 'temperature', 'thermostat', 'ac', 'ac_full',
@@ -134,7 +134,7 @@ def generate_inventory(source):
     require(set(source) <= {'partition','gateway','interface','devices'}, 'source fields')
     devices = source.get('devices')
     require(isinstance(devices,list) and devices, 'devices')
-    result = {'partition':source.get('partition'),
+    result = {'schema_version':SCHEMA_VERSION, 'partition':source.get('partition'),
               'dds_xml':network_xml(source.get('gateway'),source.get('interface')), 'devices':[]}
     for index, row in enumerate(devices):
         try:

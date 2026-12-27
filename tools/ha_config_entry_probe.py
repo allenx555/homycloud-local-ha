@@ -108,6 +108,15 @@ async def permission_probe(hass, entry, options, expected_devices):
     denied=await manager.async_configure(options['flow_id'],{
         'enable_control':True,'allowed_controls':[]})
     assert denied['errors']=={'base':'select_controls'}
+    cover=next(k for k,v in choices.items() if v.platform=='cover')
+    denied=await manager.async_configure(denied['flow_id'],{
+        'enable_control':True,'allowed_controls':[cover]})
+    assert denied['errors']=={'base':'confirm_cover_direction'}
+    for _ in range(100):
+        if len(entry.runtime_data.data.get('matched', [])) == expected_devices:
+            break
+        await asyncio.sleep(.1)
+    assert len(entry.runtime_data.data.get('matched', [])) == expected_devices
     accepted=await manager.async_configure(denied['flow_id'],{
         'enable_control':True,'allowed_controls':[key]})
     assert accepted['type']=='create_entry'
@@ -117,7 +126,8 @@ async def permission_probe(hass, entry, options, expected_devices):
     assert entry.runtime_data.grants=={('simulated-0','switch_1','switch_1')}
     summary=await async_get_config_entry_diagnostics(hass,entry)
     assert summary['authorized_entities']==1 and 'simulated-0' not in json.dumps(summary)
-    print(json.dumps({'scoped_permission':True,'redacted_diagnostics':True}))
+    print(json.dumps({'scoped_permission':True,'redacted_diagnostics':True,
+                      'unconfirmed_cover_denied':True}))
 
 
 async def main(config,inventory,real_dds=False,wizard=False):

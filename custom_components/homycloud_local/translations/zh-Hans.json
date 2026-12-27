@@ -39,7 +39,7 @@
       },
       "confirm": {
         "title": "核对设备",
-        "description": "清单共 {configured} 台，收到其中 {matched} 台的 {attributes} 个属性。将以只读模式添加 {entities} 个实体，未响应设备可能暂时不可用。",
+        "description": "清单共 {configured} 台，已查询 {queried} 台，其中 {matched} 台有匹配回复，收到 {attributes} 个属性，尚缺 {missing} 个。将以只读模式添加 {entities} 个实体。",
         "data": {
           "start_over": "返回第一步重新填写"
         }
@@ -54,7 +54,7 @@
       },
       "apply": {
         "title": "核对变更并重新连接",
-        "description": "新清单提供 {count} 个实体，新增 {added} 个，不再提供 {removed} 个。提交将短暂卸载网关并进行只读验证。验证成功后清空控制授权。",
+        "description": "新清单共 {count} 个实体，新增 {added} 个，移除 {removed} 个，改名 {renamed} 个，功能或方向变化 {changed} 个。提交会短暂卸载网关以验证连接，验证成功后清空控制授权。",
         "data": {
           "start_over": "返回修改"
         }
@@ -85,13 +85,16 @@
         "description": "只勾选已核实的实体。空调实体可操作电源，窗帘须确认方向。清单变更后需要重新授权。",
         "data": {
           "enable_control": "启用设备控制",
-          "allowed_controls": "允许控制的实体"
+          "allowed_controls": "允许控制的实体",
+          "confirm_cover_direction": "我已现场核对每扇所选窗帘的开合方向"
         }
       }
     },
     "error": {
-      "cannot_connect": "没有匹配的设备响应。请检查局域网、家庭分区和设备 ID。",
-      "select_controls": "请至少勾选一个可控实体。"
+      "cannot_connect": "部分新选实体尚无对应通道的有效状态。请等待首次查询完成并核对设备反馈。",
+      "select_controls": "请至少勾选一个可控实体。",
+      "confirm_cover_direction": "请先现场核对所选窗帘的方向并勾选确认，或取消选择窗帘。",
+      "inventory_changed": "清单已经变化，请重新核对设备后再授权。"
     }
   },
   "selector": {

@@ -39,7 +39,7 @@
       },
       "confirm": {
         "title": "Review devices",
-        "description": "Received {attributes} attributes from {matched} of {configured} devices. {entities} configured entities will be created read-only. Devices without feedback may be unavailable.",
+        "description": "Queried {queried} of {configured} devices. Received {attributes} fields from {matched} devices, {missing} fields missing. Will add {entities} read-only entities.",
         "data": {
           "start_over": "Start over instead of continuing"
         }
@@ -54,7 +54,7 @@
       },
       "apply": {
         "title": "Check changes and reconnect",
-        "description": "The inventory has {count} entities, {added} added and {removed} no longer provided. Confirming briefly unloads the gateway to test a read-only connection. Success clears all control permissions.",
+        "description": "New inventory has {count} entities. Added {added}, removed {removed}, renamed {renamed}, changed capabilities or direction {changed}. Confirming briefly unloads the gateway for a read-only check and clears control grants on success.",
         "data": {
           "start_over": "Edit again"
         }
@@ -85,13 +85,16 @@
         "description": "Choose only entities you have checked. A climate entity can power on its AC. Confirm each curtain's direction. A changed inventory requires new grants.",
         "data": {
           "enable_control": "Enable device control",
-          "allowed_controls": "Allow commands for these entities"
+          "allowed_controls": "Allow commands for these entities",
+          "confirm_cover_direction": "I have checked the physical direction of each selected cover"
         }
       }
     },
     "error": {
-      "cannot_connect": "No matching device response. Check the LAN, partition and device IDs.",
-      "select_controls": "Select at least one controllable entity."
+      "cannot_connect": "A newly selected entity lacks matching feedback. Wait for the first query cycle and check its state.",
+      "select_controls": "Select at least one controllable entity.",
+      "confirm_cover_direction": "Check the direction of each selected cover and confirm it, or deselect the covers.",
+      "inventory_changed": "The inventory has changed. Review the devices again before granting control."
     }
   },
   "selector": {

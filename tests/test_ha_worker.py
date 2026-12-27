@@ -107,6 +107,22 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
             await self.coordinator.async_command('fixture','switch',True)
         self.assertEqual(self.client.commands,[('switch',True)])
 
+    async def test_failed_send_releases_caller_and_is_never_replayed_on_reconnect(self):
+        def fail_after_write(did, key, value):
+            self.client.commands.append((key,value))
+            raise OSError('Synthetic disconnect during the read after write')
+        self.client.command=fail_after_write
+        with self.assertRaisesRegex(HomeAssistantError, 'connection lost'):
+            await asyncio.wait_for(self.coordinator.async_command('fixture','switch',True), 2)
+        for _ in range(80):
+            if len(FakeDds.instances)>1 and self.coordinator.data['online']:
+                break
+            await asyncio.sleep(.1)
+        self.assertEqual(len(FakeDds.instances),2)
+        self.assertEqual(self.client.commands,[('switch',True)])
+        self.assertFalse(FakeDds.instances[-1].commands)
+        self.assertEqual(self.coordinator.data['online'],['fixture'])
+
     async def test_inventory_change_revokes_legacy_and_bound_control(self):
         config = dict(self.coordinator.config,partition='other-fixture')
         changed = HomyCoordinator(self.hass,self.entry,config)

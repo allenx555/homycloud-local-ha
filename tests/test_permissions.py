@@ -37,12 +37,34 @@ class PermissionTests(unittest.TestCase):
 
     def test_climate_and_cover_do_not_unlock_unrelated_switches(self):
         options = dict(self.options, allowed_controls=[self.lookup['ac'],self.lookup['percent_control']])
+        legacy=granted(self.config,options)
+        self.assertIn(('fixture-2','ac','switch'),legacy)
+        self.assertNotIn(('fixture-1','percent_control','control'),legacy)
+        options['cover_direction_confirmed'] = True
         enabled=granted(self.config,options)
         self.assertIn(('fixture-2','ac','switch'),enabled)
         self.assertIn(('fixture-2','ac','level'),enabled)
         self.assertIn(('fixture-1','percent_control','control'),enabled)
         self.assertNotIn(('fixture-2','switch_air','switch_air'),enabled)
         self.assertNotIn(('fixture-2','switch','switch'),enabled)
+
+    def test_new_grant_requires_a_matching_field_and_a_valid_state(self):
+        from custom_components.homycloud_local.permissions import can_authorize
+        choices = controls(self.config)
+        first, second = (choices[self.lookup[f'switch_{index}']] for index in (1,2))
+        did = first.did
+        state = {'online':[did], 'matched':[], 'matched_fields':{},
+                 'values':{did:{'switch_1':'false','switch_2':'true'}}}
+        self.assertFalse(can_authorize(first,state))
+        state.update(matched=[did], matched_fields={did:('switch_1',)})
+        self.assertTrue(can_authorize(first,state))
+        self.assertFalse(can_authorize(second,state))
+        state['values'][did]['switch_1']='unknown'
+        self.assertFalse(can_authorize(first,state))
+        state.update(radio_managed={did:['switch_2']}, radio_online={did:[]})
+        self.assertFalse(can_authorize(second,state))
+        state['radio_online'][did].append('switch_2')
+        self.assertTrue(can_authorize(second,state))
 
     def test_diagnostics_do_not_serialize_private_data(self):
         co=SimpleNamespace(config=self.config,devices={d['id']:d for d in self.config['devices']},
@@ -59,6 +81,17 @@ class PermissionTests(unittest.TestCase):
 
 
 class ReconfigureTests(unittest.TestCase):
+    def test_change_preview_counts_entities_without_returning_labels(self):
+        from custom_components.homycloud_local.reconfigure import change_counts
+        old = generate_inventory(household('panel_2','cover','thermostat','temperature'))
+        new = deepcopy(old)
+        new['devices'][0]['name'] = 'Private label'
+        new['devices'][1]['invert_position'] = True
+        new['devices'][2]['hvac']['temperature'] = False
+        new['devices'][3]['id'] = 'changed'
+        self.assertEqual(change_counts(old,new),
+                         {'added':1,'removed':1,'renamed':2,'changed':2})
+
     def test_radio_follows_only_the_same_gateway(self):
         source=generate_inventory(household('panel_1'))
         source['zigbee_readback']={'host':'192.168.222.10','gateway_eui':'0000000000000001',
