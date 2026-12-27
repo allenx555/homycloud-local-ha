@@ -3,6 +3,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from .const import DOMAIN, NAME
+from .inventory import InventoryError
 
 
 class HomyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -10,11 +11,15 @@ class HomyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input=None):
         errors = {}
+        field = ''
         if user_input is not None:
             self._async_abort_entries_match({'inventory_path':user_input['inventory_path']})
             from .runtime import load_runtime
             try:
                 await self.hass.async_add_executor_job(load_runtime, self.hass.config.path(user_input['inventory_path']))
+            except InventoryError as err:
+                errors['base'] = 'invalid_field'
+                field = str(err)
             except (OSError, ValueError, TypeError):
                 errors['base'] = 'invalid_inventory'
             else:
@@ -22,7 +27,7 @@ class HomyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id='user', data_schema=vol.Schema({
             vol.Required('inventory_path', default='homycloud_local/inventory.json'):str,
             vol.Required('enable_control', default=False):bool,
-        }), errors=errors)
+        }), errors=errors, description_placeholders={'field':field})
 
     @staticmethod
     @callback

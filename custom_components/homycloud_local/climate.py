@@ -65,7 +65,8 @@ class HomyClimate(HomyEntity, ClimateEntity):
             await self.async_turn_off()
             return
         # Await real power feedback before changing mode, rather than enqueueing both blindly.
-        await self.async_turn_on()
+        if self.raw_value('switch') != 'true':
+            await self.async_turn_on()
         raw = self.caps['modes'][mode]
         if raw is not None:
             await self.send('mode', raw)

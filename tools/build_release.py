@@ -86,7 +86,7 @@ def build_release(root, output, *, tag=None, commit=None):
         f'HomyCloud {version}\n\n'
         '下载 `homycloud_local.zip`，将包内文件解压到 HA 配置目录的 '
         '`custom_components/homycloud_local/`，然后重启 HA。请先备份已有配置。\n\n'
-        '此 ZIP 包含集成代码、协议结构和图标，不包含家庭私有清单或 CycloneDDS 原生依赖。'
+        '升级前请按对应版本 README 离线预检清单，窗帘方向须为布尔值。此 ZIP 不含私有清单或 CycloneDDS 原生依赖。'
         '新安装仍需按仓库说明准备与 HA Python、CPU 和系统匹配的 DDS 运行时；'
         '已有兼容运行时的安装可以继续使用它。\n\n'
         '`SHA256SUMS` 用于校验下载文件，`release-manifest.json` 记录版本、源码提交及包内文件摘要。\n'

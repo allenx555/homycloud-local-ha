@@ -11,7 +11,8 @@
       }
     },
     "error": {
-      "invalid_inventory": "设备清单无法读取或格式不正确"
+      "invalid_inventory": "设备清单无法读取或格式不正确",
+      "invalid_field": "请检查清单中的 {field} 字段"
     }
   },
   "options": {

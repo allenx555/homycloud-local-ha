@@ -82,21 +82,33 @@ class DdsClient:
     def poll(self) -> bool:
         changed = False
         for sample in self.report.take(300):
+            # DDS lifecycle notifications carry only keys, not attribute data.
+            if not getattr(getattr(sample, 'sample_info', None), 'valid_data', True):
+                continue
             if sample.deviceId in self.devices:
                 changed |= self.store.update(sample.deviceId, sample.dpName,
                                              sample.dpValue, sample.timeStamp)
         for sample in self.response.take(100):
-            pending = self.pending.get(sample.messageId)
-            if not pending or pending[0] != sample.deviceId:
+            if not getattr(getattr(sample, 'sample_info', None), 'valid_data', True):
                 continue
-            self.pending.pop(sample.messageId)
+            pending = self.pending.get(sample.messageId)
+            if (not pending or pending[0] != sample.deviceId
+                    or time.monotonic() - pending[1] >= 15):
+                continue
             try:
                 attrs = json.loads(sample.dpResultArr)
                 if not isinstance(attrs, dict):
                     continue
-                for key, val in attrs.items():
-                    if isinstance(val, dict) and 'value' in val:
-                        changed |= self.store.update(sample.deviceId, key, val['value'], val.get('time'))
+                attributes = [(key, val) for key, val in attrs.items()
+                              if isinstance(val, dict) and 'value' in val]
+                if not attributes:
+                    # An empty/invalid reply must not hide a later valid reply.
+                    # The request still expires through the normal 15s timeout.
+                    continue
+                self.pending.pop(sample.messageId)
+                for key, val in attributes:
+                    changed |= self.store.update(sample.deviceId, key, val['value'], val.get('time'),
+                                                 queried_at=pending[1])
             except (ValueError, TypeError):
                 continue
         now = time.monotonic()

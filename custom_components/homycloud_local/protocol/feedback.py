@@ -1,4 +1,4 @@
-"""Command feedback rules: no optimistic state, no automatic retries."""
+"""Confirm commands using fresh, directionally consistent evidence."""
 import math
 
 
@@ -14,25 +14,53 @@ def same_value(actual, expected):
     return actual == expected
 
 
+def _fresh(sample, issued_at, previous):
+    if sample is None or sample.received_monotonic < issued_at:
+        return False
+    if sample.queried_at is not None and sample.queried_at < issued_at:
+        return False
+    if previous is not None and previous.timestamp is not None:
+        return sample.timestamp is not None and sample.timestamp > previous.timestamp
+    return True
+
+
+def _position(sample):
+    if sample is None:
+        return None
+    try:
+        value = float(sample.value)
+    except (ValueError, TypeError):
+        return None
+    return value if math.isfinite(value) and 0 <= value <= 100 else None
+
+
 def confirmed(samples, key, expected, issued_at, baseline):
     current = samples.get(key)
-    if current and current.received_monotonic >= issued_at:
-        if same_value(current.value, expected):
-            return True
-        if key == 'percent_control':
-            previous = baseline.get(key)
-            if previous:
-                try:
-                    start, now, target = float(previous.value), float(current.value), float(expected)
-                    if min(start, target) <= now <= max(start, target) and now != start:
-                        return True
-                except (ValueError, TypeError):
-                    pass
-    # Long curtain travel must not time out simply because it has not reached the endpoint.
-    if key == 'percent_control':
-        motion = samples.get('control')
-        previous = baseline.get('control')
-        if motion and motion.received_monotonic >= issued_at and motion.value in ('open','close','continue'):
-            if motion.timestamp is not None and (previous is None or previous.timestamp is None or motion.timestamp > previous.timestamp):
-                return True
-    return False
+    previous = baseline.get(key)
+    fresh = _fresh(current, issued_at, previous)
+    if key != 'percent_control':
+        return fresh and same_value(current.value, expected)
+
+    # Compare native positions. Inversion is already applied by the HA cover.
+    start = _position(previous)
+    now = _position(current) if fresh else None
+    if start is None:
+        direction = {99: 'open', 0: 'close'}.get(expected)
+    elif start == expected:
+        direction = None
+    else:
+        direction = 'open' if expected > start else 'close'
+
+    motion = samples.get('control')
+    new_motion = (_fresh(motion, issued_at, baseline.get('control'))
+                  and motion.timestamp is not None and motion.value in ('open', 'close'))
+    if new_motion and direction and motion.value != direction:
+        return False
+    if now == expected:
+        return True
+    if fresh and now is None:
+        return False
+    if start is not None and now is not None and now != start:
+        return min(start, expected) <= now <= max(start, expected)
+    # A long journey need only start. An unqualified "continue" has no direction.
+    return bool(new_motion and motion.value == direction)

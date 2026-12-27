@@ -4,6 +4,55 @@ from custom_components.homycloud_local.protocol.client import DdsClient
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_lifecycle_samples_do_not_discard_following_attribute_data(self):
+        from types import SimpleNamespace as S
+        import time
+        class Reader:
+            def __init__(self, samples): self.samples=samples
+            def take(self, count):
+                samples,self.samples=self.samples,[]
+                return samples
+        invalid=S(sample_info=S(valid_data=False),key_sample=None)
+        client=DdsClient(devices=[{'id':'fake','entities':{}}],partition='fake',xml='unused')
+        client.pending['request']=('fake',time.monotonic())
+        client.report=Reader([invalid,S(deviceId='fake',dpName='switch_1',dpValue='true',timeStamp=200)])
+        client.response=Reader([invalid,S(messageId='request',deviceId='fake',dpResultArr='{"switch_2":{"value":"false","time":"200"}}')])
+        self.assertTrue(client.poll())
+        self.assertEqual(client.store.snapshot()['fake'],{'switch_1':'true','switch_2':'false'})
+        self.assertNotIn('request',client.pending)
+
+    def test_empty_or_malformed_reply_keeps_request_for_valid_reply(self):
+        from types import SimpleNamespace as S
+        import time
+        class Reader:
+            def __init__(self,samples): self.samples=samples
+            def take(self,count):
+                samples,self.samples=self.samples,[]
+                return samples
+        for payload in ('{}','[]','not-json','{"switch_1":{}}'):
+            with self.subTest(payload=payload):
+                client=DdsClient(devices=[{'id':'fake','entities':{}}],partition='fake',xml='unused')
+                client.pending['request']=('fake',time.monotonic())
+                client.report=Reader([])
+                client.response=Reader([S(messageId='request',deviceId='fake',dpResultArr=payload)])
+                self.assertFalse(client.poll())
+                self.assertIn('request',client.pending)
+                self.assertNotIn('fake',client.store.last_seen)
+                client.response=Reader([S(messageId='request',deviceId='fake',dpResultArr='{"switch_1":{"value":"true","time":"200"}}')])
+                self.assertTrue(client.poll())
+                self.assertEqual(client.store.snapshot()['fake']['switch_1'],'true')
+
+    def test_empty_reply_request_still_expires(self):
+        from types import SimpleNamespace as S
+        import time
+        class Reader:
+            def take(self,count): return []
+        client=DdsClient(devices=[{'id':'fake','entities':{}}],partition='fake',xml='unused')
+        client.pending['expired']=('fake',time.monotonic()-16)
+        client.report=client.response=Reader()
+        client.poll()
+        self.assertEqual(client.pending,{})
+
     def test_delayed_query_cannot_restore_old_temperature(self):
         store=StateStore()
         self.assertTrue(store.update('a','temp_set','18',200))
@@ -15,6 +64,38 @@ class ProtocolTests(unittest.TestCase):
         store=StateStore();store.update('a','control','stop',200)
         self.assertFalse(store.update('a','control','open',200))
         self.assertEqual(store.snapshot()['a']['control'],'stop')
+
+    def test_cache_hits_are_not_fresh_and_rejected_packets_do_not_extend_liveness(self):
+        from unittest.mock import patch
+        store = StateStore()
+        with patch('time.monotonic',return_value=5):
+            store.update('a','switch','true',21)
+        sample = store.values['a']['switch']
+        with patch('time.monotonic',return_value=105):
+            store.update('a','switch','false',20)
+            store.update('a','switch','false',21)
+            self.assertEqual(store.last_seen['a'],5)
+            store.update('a','switch','true',21)
+            self.assertEqual(store.last_seen['a'],105)
+            self.assertIs(store.values['a']['switch'],sample)
+
+    def test_late_reply_and_pre_command_query_are_distinguished(self):
+        from types import SimpleNamespace as S
+        from unittest.mock import patch
+        from custom_components.homycloud_local.protocol.feedback import confirmed
+        client = DdsClient(devices=[{'id':'fake','entities':{}}],partition='fixture',xml='unused')
+        client.pending = {'expired':('fake',1), 'pending':('fake',17)}
+        def reply(mid, value):
+            return S(deviceId='fake',messageId=mid,dpResultArr='{"switch":{"value":"'+value+'"}}')
+        client.report = S(take=lambda n:[])
+        client.response = S(take=lambda n:[reply('expired','false'),reply('pending','true')])
+        with patch('time.monotonic',return_value=20):
+            self.assertTrue(client.poll())
+        self.assertFalse(client.pending)
+        attrs = client.store.values['fake']
+        self.assertEqual(attrs['switch'].queried_at,17)
+        self.assertFalse(confirmed(attrs,'switch',True,18,{}))
+        self.assertTrue(confirmed(attrs,'switch',True,16,{}))
 
     def test_switch_does_not_accept_numeric_or_text_booleans(self):
         device={'entities':{'switch':{'component':'switch'}}}

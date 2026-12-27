@@ -1,0 +1,9 @@
+{
+  "partition": "simulated-home-b",
+  "dds_xml": "<CycloneDDS/>",
+  "devices": [
+    {"id": "demo-sensor", "name": "Temperature", "entities": {
+      "temp_current": {"component": "sensor", "name": "Current", "extra": {"device_class": "temperature", "unit_of_measurement": "°C"}}
+    }}
+  ]
+}

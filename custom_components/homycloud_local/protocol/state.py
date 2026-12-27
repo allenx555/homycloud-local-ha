@@ -10,6 +10,7 @@ class Sample:
     timestamp: int | None
     received_at: float
     received_monotonic: float = 0
+    queried_at: float | None = None
 
 
 class StateStore:
@@ -17,19 +18,26 @@ class StateStore:
         self.values: dict[str, dict[str, Sample]] = {}
         self.last_seen: dict[str, float] = {}
 
-    def update(self, device_id: str, key: str, value: str, timestamp=None) -> bool:
+    def update(self, device_id: str, key: str, value: str, timestamp=None, *, queried_at=None) -> bool:
         try:
             stamp = int(timestamp) if timestamp is not None else None
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             stamp = None
         previous = self.values.get(device_id, {}).get(key)
-        self.last_seen[device_id] = time.monotonic()
+        now = time.monotonic()
+        if (previous and queried_at is not None and queried_at < previous.received_monotonic
+                and (stamp is None or stamp == previous.timestamp)):
+            return False
         if previous and previous.timestamp is not None:
             if stamp is None or stamp < previous.timestamp:
                 return False
-            if stamp == previous.timestamp and str(value) != previous.value:
+            if stamp == previous.timestamp:
+                # A valid cache hit demonstrates reachability, not a new observation.
+                if str(value) == previous.value:
+                    self.last_seen[device_id] = now
                 return False
-        self.values.setdefault(device_id, {})[key] = Sample(str(value), stamp, time.time(), time.monotonic())
+        self.last_seen[device_id] = now
+        self.values.setdefault(device_id, {})[key] = Sample(str(value), stamp, time.time(), now, queried_at)
         return previous is None or previous.value != str(value)
 
     def snapshot(self) -> dict:

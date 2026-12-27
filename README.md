@@ -6,7 +6,7 @@
 
 通过局域网 DDS 与宏云原网关直接通信，在 Home Assistant 中读取和控制原配设备。无需重新配对，不依赖 MQTT 或独立桥接容器，也不使用宏云云端 API、账号或 Token。
 
-当前版本 **0.3.0**，为首个公开发布版本。已在实际 HA 环境中部署并完成原 MQTT 接入迁移；支持六类实体。不同网关、固件和设备的兼容性仍需验证，发布版本号不代表所有设备功能均已完成现场测试。
+当前源码版本 **0.3.1**，可从 [Releases](https://github.com/allenx555/homycloud-local-ha/releases) 核对已发布版本。已在实际 HA 环境中部署并完成原 MQTT 接入迁移；支持六类实体。不同网关、固件和设备的兼容性仍需验证，发布版本号不代表所有设备功能均已完成现场测试。
 
 ## 功能与兼容范围
 
@@ -35,6 +35,16 @@ HACS 负责安装和更新**集成文件**。首次接入还需要以下条件�
 2. **局域网通信**：HA 应能与网关交换 DDS 发现和数据报文；使用容器时需配置支持这些报文的网络。跨子网通信尚未验证。
 3. **私有设备清单**：需要正确的家庭 DDS `partition`、网络配置与设备字段；本版本尚不支持自动发现或从宏云账号自动导入。结构参考 [inventory.example.json](examples/inventory.example.json)，示例中的占位值不能直接使用。
 
+### 从 0.3.0 升级
+
+先备份组件、独立清单、运行时和 HA 配置。可在源码目录离线检查清单，不需要 DDS 或访问网关。
+
+```sh
+python tools/check_inventory.py --inventory /private/inventory.json
+```
+
+0.3.1 拒绝重复设备 ID、占位值、错误类型和无效范围。字段索引从 0 开始。窗帘 `invert_position` 只接受 JSON 布尔值 `true` 或 `false`，不要加引号。旧开发版的 `zigbee_readback` 尚未纳入此版本，依赖该功能的用户应保留原开发版和备份。升级后先保持只读，核对状态、方向和实体引用。需要回滚时恢复备份并重启 HA。
+
 ### 通过 HACS 安装（推荐）
 
 1. 打开 HACS → 集成 → 右上角菜单 → 自定义存储库（新版 HACS 可直接从主页面右上角菜单进入）
@@ -60,7 +70,7 @@ HACS 负责安装和更新**集成文件**。首次接入还需要以下条件�
 4. 确认后进入集成选项，开启“启用设备控制”。若操作报 `HomyCloud is read-only; device control is disabled`，请检查这个选项。
 5. 在 HA 的设备和实体设置中调整名称、区域；仪表盘若手动写了卡片标题，需单独修改该标题。
 
-### 将已有定时项归到空调设备
+### 将已有定时项归到空调设备（0.3.1 起）
 
 如果已用 YAML 辅助实体和脚本实现本地定时，可在对应设备的私有清单中添加 `schedule_entities`：
 
@@ -132,7 +142,7 @@ python tools/plan_migration.py --inventory /private/inventory.json --entity-regi
 
 ```sh
 python -m pip install packaging==25.0
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -t . -v
 python -m compileall -q custom_components tools tests
 ```
 

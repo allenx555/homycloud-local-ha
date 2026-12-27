@@ -11,7 +11,8 @@
       }
     },
     "error": {
-      "invalid_inventory": "The inventory could not be read or has an invalid format"
+      "invalid_inventory": "The inventory could not be read or has an invalid format",
+      "invalid_field": "Check this inventory field: {field}"
     }
   },
   "options": {

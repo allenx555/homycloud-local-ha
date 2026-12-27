@@ -29,6 +29,23 @@ class FeedbackTests(unittest.TestCase):
         self.assertFalse(same_value('inf',21))
         self.assertTrue(same_value('21.0',21))
 
+    def test_reverse_travel_never_acknowledges_an_open_request(self):
+        base = {'percent_control':sample('30',1,5),'control':sample('stop',1,5)}
+        for position, motion in [('29','close'),('29','open'),('31','close'),('30','continue')]:
+            current = {'percent_control':sample(position), 'control':sample(motion)}
+            self.assertFalse(confirmed(current,'percent_control',99,10,base))
+        self.assertTrue(confirmed({'control':sample('close')},'percent_control',15,10,base))
+        self.assertFalse(confirmed({'control':sample('close')},'percent_control',60,10,base))
+        self.assertFalse(confirmed({'control':sample('continue')},'percent_control',0,10,{}))
+
+    def test_duplicate_cache_and_late_query_cannot_confirm_command(self):
+        base = {'switch':sample('true',1,5)}
+        self.assertFalse(confirmed({'switch':sample('true',1,20)},'switch',True,10,base))
+        late = Sample('true',2,0,20,queried_at=9)
+        self.assertFalse(confirmed({'switch':late},'switch',True,10,base))
+        current = Sample('true',3,0,20,queried_at=11)
+        self.assertTrue(confirmed({'switch':current},'switch',True,10,base))
+
     def test_cover_direction_roundtrip(self):
         for inverted in [False,True]:
             for position in [0,25,50,75,100]:

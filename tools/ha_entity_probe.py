@@ -32,7 +32,9 @@ async def probe(inventory):
             module=importlib.import_module('custom_components.homycloud_local.'+platform)
             await module.async_setup_entry(hass,entry,entities.extend)
             counts[platform]=len(entities)-before
-        assert sum(counts.values())==94
+        expected = Counter(spec['component'] for device in coordinator.devices.values()
+                           for spec in device['entities'].values())
+        assert Counter(counts) == expected
         assert len({e.unique_id for e in entities})==len(entities)
         for entity in entities:
             entity.hass=hass
@@ -40,15 +42,16 @@ async def probe(inventory):
             entity.state
             entity.capability_attributes
         switches=[e for e in entities if e.__class__.__name__=='HomySwitch']
-        try:
-            await switches[0].async_turn_on()
-        except HomeAssistantError:
-            pass
-        else:
-            raise AssertionError('Read-only control was not rejected')
+        if switches:
+            try:
+                await switches[0].async_turn_on()
+            except HomeAssistantError:
+                pass
+            else:
+                raise AssertionError('Read-only control was not rejected')
         print(json.dumps({'name':'HomyCloud','platforms':counts,'unique_entities':len(entities),
                           'online_devices':len(coordinator.data['online']),
-                          'readonly_control_rejected':True}),flush=True)
+                          'readonly_control_rejected':True if switches else None}),flush=True)
     finally:
         await coordinator.async_stop()
         print(json.dumps({'worker_stopped':coordinator._worker.done()}),flush=True)

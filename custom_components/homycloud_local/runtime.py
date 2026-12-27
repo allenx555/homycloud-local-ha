@@ -1,14 +1,11 @@
 """Load private per-home settings; never bundle these in the integration."""
-import json
 from pathlib import Path
+
+from .inventory import MAX_INVENTORY_BYTES, parse_json, require, validate_inventory
 
 
 def load_runtime(path):
-    config = json.loads(Path(path).read_text(encoding='utf-8'))
-    for key in ('devices', 'partition', 'dds_xml'):
-        if not config.get(key):
-            raise ValueError('Missing inventory configuration')
-    if not isinstance(config['devices'], list):
-        raise ValueError('Inventory devices must be a list')
-    # Drop MQTT credentials and unrelated bridge fields at the input boundary.
-    return {key: config[key] for key in ('devices', 'partition', 'dds_xml')}
+    with Path(path).open('rb') as source:
+        raw = source.read(MAX_INVENTORY_BYTES + 1)
+    require(len(raw) <= MAX_INVENTORY_BYTES, 'JSON size')
+    return validate_inventory(parse_json(raw.decode('utf-8-sig')))

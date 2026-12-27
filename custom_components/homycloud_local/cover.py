@@ -15,7 +15,9 @@ class HomyCover(HomyEntity, CoverEntity):
 
     def __init__(self, coordinator, did, key):
         super().__init__(coordinator, did, key, 'cover')
-        self.inverted = bool(self.device.get('invert_position', False))
+        self.inverted = self.device.get('invert_position', False)
+        if type(self.inverted) is not bool:
+            raise ValueError('invert_position must be a JSON boolean')
         self._direction = None
 
     @property

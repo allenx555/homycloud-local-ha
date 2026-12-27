@@ -1,0 +1,21 @@
+{
+  "partition": "simulated-home",
+  "dds_xml": "<CycloneDDS/>",
+  "devices": [
+    {"id": "demo-panel", "kind": "switch", "name": "Panel", "entities": {
+      "switch_1": {"component": "switch", "name": "Channel 1"},
+      "switch_2": {"component": "switch", "name": "Channel 2"}
+    }},
+    {"id": "demo-cover", "kind": "cover", "name": "Curtain", "entities": {
+      "percent_control": {"component": "cover", "name": "Position"}
+    }, "query_keys": ["percent_control", "control"]},
+    {"id": "demo-climate", "kind": "climate", "name": "Climate", "entities": {
+      "switch": {"component": "switch", "name": "Power"},
+      "ac": {"component": "climate", "name": "AC"},
+      "heating_temp_set_c": {"component": "number", "name": "Heat", "extra": {"min": 16, "max": 35, "step": 1}},
+      "fan_speed_enum": {"component": "select", "name": "Speed", "extra": {"options": ["low", "middle", "high"]}},
+      "temp_current": {"component": "sensor", "name": "Current", "extra": {"device_class": "temperature", "unit_of_measurement": "°C"}}
+    }, "query_keys": ["switch", "temp_current", "mode", "temp_set", "level", "fan_speed_enum", "heating_temp_set_c"],
+    "hvac": {"temperature": true, "mode": true, "fan": true, "modes": {"off": null, "cool": "cold", "heat": "heat"}}}
+  ]
+}

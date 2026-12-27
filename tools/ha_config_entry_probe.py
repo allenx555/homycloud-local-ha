@@ -21,6 +21,7 @@ from homeassistant.helpers import entity_registry as er, device_registry as dr
 from homeassistant.exceptions import HomeAssistantError
 from custom_components.homycloud_local.protocol.state import StateStore
 from custom_components.homycloud_local.protocol.client import DdsClient
+from custom_components.homycloud_local.runtime import load_runtime
 
 
 class FakeDds:
@@ -97,14 +98,16 @@ async def main(config,inventory,real_dds=False):
             assert duplicate['type']=='abort'
             options=await hass.config_entries.options.async_init(entry.entry_id)
             assert options['type']=='form' 
-            expected_devices=len(json.loads(inventory.read_text(encoding='utf-8'))['devices'])
+            devices=load_runtime(inventory)['devices']
+            expected_devices=len(devices)
+            expected=Counter(spec['component'] for d in devices for spec in d['entities'].values())
             await wait_online(entry,expected_devices)
             await asyncio.sleep(.2)
             assert entry.state==ConfigEntryState.LOADED,entry.state
             registry=er.async_get(hass)
             registered=[e for e in registry.entities.values() if e.config_entry_id==entry.entry_id]
-            assert len(registered)==94,len(registered)
             counts=dict(Counter(e.domain for e in registered))
+            assert counts==expected,counts
             invalid=[]
             for registered_entity in registered:
                 obj=hass.data[registered_entity.domain].get_entity(registered_entity.entity_id)
@@ -115,26 +118,28 @@ async def main(config,inventory,real_dds=False):
             print(json.dumps({'invalid_states':invalid}),flush=True)
             assert not invalid,'Entity returned a non-scalar state'
             assert all(hass.states.get(item.entity_id) is not None for item in registered)
-            switch=next(e.entity_id for e in registered if e.domain=='switch')
-            try:
-                await hass.services.async_call('switch','turn_on',{'entity_id':switch},blocking=True)
-            except HomeAssistantError:
-                pass
-            else:
-                raise AssertionError('Read-only HA service was not rejected')
+            switch=next((e.entity_id for e in registered if e.domain=='switch'),None)
+            if switch:
+                try:
+                    await hass.services.async_call('switch','turn_on',{'entity_id':switch},blocking=True)
+                except HomeAssistantError:
+                    pass
+                else:
+                    raise AssertionError('Read-only HA service was not rejected')
             old=entry.runtime_data
             assert await hass.config_entries.async_reload(entry.entry_id)
             await wait_online(entry,expected_devices)
             await asyncio.sleep(.2)
             assert old._worker.done()
-            assert len([e for e in registry.entities.values() if e.config_entry_id==entry.entry_id])==94
+            assert {e.entity_id for e in registry.entities.values() if e.config_entry_id==entry.entry_id} == {
+                e.entity_id for e in registered}
             active=entry.runtime_data
             assert await hass.config_entries.async_unload(entry.entry_id)
             assert active._worker.done()
             assert FakeDds.writes==0
             assert not errors,errors
-            print(json.dumps({'config_entry_loaded':True,'config_flow_passed':True,'duplicate_rejected':True,'options_form_passed':True,'registered_entities':94,'platforms':counts,
-                              'reload_passed':True,'unload_passed':True,'readonly_service_rejected':True,
+            print(json.dumps({'config_entry_loaded':True,'config_flow_passed':True,'duplicate_rejected':True,'options_form_passed':True,'registered_entities':len(registered),'platforms':counts,
+                              'reload_passed':True,'unload_passed':True,'readonly_service_rejected':True if switch else None,
                               'simulated_dds_writes':FakeDds.writes,'background_errors':len(errors),'optional_aws_crt_disabled_in_fixture':True,'real_dds':real_dds,'native_control_writers_created':ReadOnlyDds.writers_created,'real_control_attempts':ReadOnlyDds.command_attempts}),flush=True)
     finally:
         await hass.async_stop()
