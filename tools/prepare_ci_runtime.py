@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 import shutil
 
-from prepare_build_inputs import cached_input
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.prepare_build_inputs import cached_input
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = {
@@ -26,7 +28,7 @@ def prepare(target):
     if {p.name for p in inputs.iterdir()} != SOURCES:
         raise ValueError('Incomplete source lock')
     for item in lock['wheels']:
-        if not item['filename'].endswith('-py3-none-any.whl'):
+        if not item['filename'].endswith(('-py3-none-any.whl', '-py2.py3-none-any.whl')):
             raise ValueError('Non-portable build tool')
         cached_input(item, wheels)
     for name in ('prepare_python.py', 'build_native.sh', 'Dockerfile.native'):

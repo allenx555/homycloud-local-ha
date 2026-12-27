@@ -7,6 +7,20 @@ from tools.prepare_build_inputs import cached_input, deterministic_tar
 
 
 class BuildInputTests(unittest.TestCase):
+    def test_ci_recipe_accepts_every_pinned_portable_tool_and_only_required_sources(self):
+        from unittest.mock import patch
+        from tools.prepare_ci_runtime import SOURCES, prepare
+
+        def fetch(item, target):
+            (target / item['filename']).touch()
+
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'build'
+            with patch('tools.prepare_ci_runtime.cached_input', side_effect=fetch):
+                prepare(target)
+            self.assertEqual({p.name for p in (target/'inputs').iterdir()}, SOURCES)
+            self.assertTrue(list((target/'wheelhouse').glob('colorama-*.whl')))
+
     def test_tar_is_identical_despite_input_metadata_and_order(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);a=root/'a';b=root/'b';a.write_bytes(b'one');b.write_bytes(b'two')
