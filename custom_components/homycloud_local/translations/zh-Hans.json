@@ -2,27 +2,92 @@
   "config": {
     "step": {
       "user": {
-        "title": "HomyCloud",
-        "description": "宏云智能本地 DDS 接入。开发版本默认只读；启用控制前请先完成依赖安装、设备确认与迁移计划。",
+        "title": "接入宏云智能",
+        "description": "已有清单可直接导入。首次接入请勾选下方的创建选项。路径相对于 HA 配置目录。整个向导仅执行只读查询。",
         "data": {
-          "inventory_path": "私有设备清单路径（相对于 HA 配置目录）",
-          "enable_control": "启用设备控制（默认关闭）"
+          "inventory_path": "清单路径",
+          "create_inventory": "使用向导创建新清单"
+        }
+      },
+      "gateway": {
+        "title": "本户网关",
+        "description": "适用于 CT-105H/WH-PL。请先从本户的安装资料取得分区，无法从 IP 推算。",
+        "data": {
+          "gateway": "网关内网 IPv4",
+          "interface": "HA 本机内网 IPv4（可留空）",
+          "partition": "本户 DDS 分区"
+        }
+      },
+      "device": {
+        "title": "添加设备",
+        "description": "已录入 {count} 台。请按实际设备选择模板，设备 ID 不能重复。",
+        "data": {
+          "id": "本户设备 ID",
+          "name": "设备名称",
+          "model": "型号（可选）",
+          "profile": "设备模板",
+          "invert_position": "反转窗帘方向（仅窗帘）",
+          "add_another": "继续添加下一台"
+        }
+      },
+      "verify": {
+        "title": "检查连接",
+        "description": "直接提交可重试只读查询，也可以选择重新填写。",
+        "data": {
+          "start_over": "返回第一步重新填写"
+        }
+      },
+      "confirm": {
+        "title": "核对设备",
+        "description": "清单共 {configured} 台，收到其中 {matched} 台的 {attributes} 个属性。将以只读模式添加 {entities} 个实体，未响应设备可能暂时不可用。",
+        "data": {
+          "start_over": "返回第一步重新填写"
         }
       }
     },
     "error": {
-      "invalid_inventory": "设备清单无法读取或格式不正确",
-      "invalid_field": "请检查清单中的 {field} 字段"
+      "invalid_inventory": "请检查清单路径和文件权限。",
+      "invalid_field": "请检查清单中的 {field} 字段。",
+      "already_exists": "文件已存在，请导入现有文件或换一个路径。",
+      "cannot_connect": "没有匹配的设备响应。请检查局域网、家庭分区和设备 ID。",
+      "runtime_missing": "找不到 DDS 运行时，请安装完整的 Release ZIP 并重启 HA。",
+      "runtime_incompatible": "当前平台没有匹配的 DDS 运行时，请检查 Python、CPU 架构和 Linux libc。",
+      "runtime_conflict": "已加载其他版本的 DDS，请检查依赖并重启 HA。",
+      "runtime_corrupt": "DDS 运行时加载或校验失败，请重新安装本项目的完整发布包。",
+      "dds_error": "DDS 启动失败，请检查网卡和 DDS XML。"
+    },
+    "abort": {
+      "single_instance_allowed": "每个 HA 实例仅支持一个网关。",
+      "already_configured": "已经添加过此网关。"
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "HomyCloud",
-        "description": "启用控制会允许通过本集成操作真实设备。关闭后仍继续读取状态。",
+        "title": "设备控制",
+        "description": "开启后允许操作真实设备。请先核对名称、灯路和窗帘方向。变更清单后需重新启用。",
         "data": {
           "enable_control": "启用设备控制"
         }
+      }
+    },
+    "error": {
+      "cannot_connect": "没有匹配的设备响应。请检查局域网、家庭分区和设备 ID。"
+    }
+  },
+  "selector": {
+    "profile": {
+      "options": {
+        "switch": "单开关（switch）",
+        "panel_1": "一路面板（switch_1）",
+        "panel_2": "两路面板",
+        "panel_3": "三路面板",
+        "panel_4": "四路面板",
+        "cover": "窗帘",
+        "temperature": "仅读取温度",
+        "thermostat": "电源和目标温度",
+        "ac": "空调（含模式、风速）",
+        "ac_full": "空调、新风和地暖组合面板"
       }
     }
   }

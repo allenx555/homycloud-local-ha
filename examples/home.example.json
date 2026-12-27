@@ -1,0 +1,8 @@
+{
+  "gateway": "192.0.2.10",
+  "partition": "REPLACE_WITH_PRIVATE_PARTITION",
+  "devices": [
+    {"id": "REPLACE_WITH_PANEL_ID", "name": "测试面板", "profile": "panel_2"},
+    {"id": "REPLACE_WITH_CURTAIN_ID", "name": "测试窗帘", "profile": "cover", "invert_position": false}
+  ]
+}

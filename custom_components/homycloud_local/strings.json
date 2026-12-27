@@ -2,27 +2,92 @@
   "config": {
     "step": {
       "user": {
-        "title": "HomyCloud",
-        "description": "Local DDS integration for HomyCloud devices. This development build defaults to read-only. Prepare native dependencies and a migration plan before enabling control.",
+        "title": "Connect to HomyCloud",
+        "description": "Use your own household inventory, or select Create below. The path is relative to your HA config directory. No control is enabled during setup.",
         "data": {
-          "inventory_path": "Private inventory path relative to the HA configuration directory",
-          "enable_control": "Enable device control (off by default)"
+          "inventory_path": "Inventory file",
+          "create_inventory": "Create a new inventory with the wizard"
+        }
+      },
+      "gateway": {
+        "title": "Your local gateway",
+        "description": "For CT-105H/WH-PL. Obtain the partition from your own installation first. It cannot be inferred from the IP address.",
+        "data": {
+          "gateway": "Gateway LAN IPv4",
+          "interface": "HA LAN IPv4 (optional)",
+          "partition": "Household DDS partition"
+        }
+      },
+      "device": {
+        "title": "Add a device",
+        "description": "{count} added. Select only a profile that matches this device. Each ID must be unique.",
+        "data": {
+          "id": "Device ID",
+          "name": "Name",
+          "model": "Model (optional)",
+          "profile": "Device profile",
+          "invert_position": "Invert curtain position (covers only)",
+          "add_another": "Add another device"
+        }
+      },
+      "verify": {
+        "title": "Check the connection",
+        "description": "Submit to retry the read-only check, or choose to start over.",
+        "data": {
+          "start_over": "Start over instead of continuing"
+        }
+      },
+      "confirm": {
+        "title": "Review devices",
+        "description": "Received {attributes} attributes from {matched} of {configured} devices. {entities} configured entities will be created read-only. Devices without feedback may be unavailable.",
+        "data": {
+          "start_over": "Start over instead of continuing"
         }
       }
     },
     "error": {
-      "invalid_inventory": "The inventory could not be read or has an invalid format",
-      "invalid_field": "Check this inventory field: {field}"
+      "invalid_inventory": "Check the inventory path and file permissions.",
+      "invalid_field": "Check the inventory field {field}.",
+      "already_exists": "File already exists. Import it or choose another path.",
+      "cannot_connect": "No matching device response. Check the LAN, partition and device IDs.",
+      "runtime_missing": "Install the complete Release ZIP and restart Home Assistant.",
+      "runtime_incompatible": "No matching DDS runtime. Check Python, CPU and Linux libc.",
+      "runtime_conflict": "Another DDS version is loaded. Check dependencies and restart HA.",
+      "runtime_corrupt": "The DDS runtime failed to load or verify. Reinstall the official project ZIP.",
+      "dds_error": "DDS could not start. Check the network interface and DDS XML."
+    },
+    "abort": {
+      "single_instance_allowed": "One gateway is supported per HA instance.",
+      "already_configured": "Already configured."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "HomyCloud",
-        "description": "Enabling control allows this integration to operate physical devices. Read-only mode continues to receive states.",
+        "title": "Device control",
+        "description": "Check names, channels and directions before allowing real commands. Changes to inventory require confirmation again.",
         "data": {
           "enable_control": "Enable device control"
         }
+      }
+    },
+    "error": {
+      "cannot_connect": "No matching device response. Check the LAN, partition and device IDs."
+    }
+  },
+  "selector": {
+    "profile": {
+      "options": {
+        "switch": "Single switch (switch)",
+        "panel_1": "1 channel (switch_1)",
+        "panel_2": "2 channels",
+        "panel_3": "3 channels",
+        "panel_4": "4 channels",
+        "cover": "Curtain",
+        "temperature": "Temperature only",
+        "thermostat": "Power and setpoint",
+        "ac": "Air conditioning with mode and fan",
+        "ac_full": "AC with ventilation and floor heating"
       }
     }
   }

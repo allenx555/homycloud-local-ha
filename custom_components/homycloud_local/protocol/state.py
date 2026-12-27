@@ -19,6 +19,8 @@ class StateStore:
         self.last_seen: dict[str, float] = {}
 
     def update(self, device_id: str, key: str, value: str, timestamp=None, *, queried_at=None) -> bool:
+        if type(value) is bool:
+            value = 'true' if value else 'false'
         try:
             stamp = int(timestamp) if timestamp is not None else None
         except (ValueError, TypeError, OverflowError):

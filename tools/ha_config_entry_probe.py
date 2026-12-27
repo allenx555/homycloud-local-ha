@@ -28,6 +28,7 @@ class FakeDds:
     writes=0
     def __init__(self,**kwargs):
         self.devices=kwargs['devices'];self.store=StateStore();self.changed=True
+        self.read_only=True; self.change=None; self.matched={}
         assert kwargs['read_only'] is True
     def start(self):
         for device in self.devices:
@@ -39,7 +40,8 @@ class FakeDds:
                 self.store.update(device['id'],key,value,1)
     def poll(self):
         result=self.changed;self.changed=False;return result
-    def request(self,did):pass
+    def request(self,did):
+        self.matched[did]=set(self.store.values[did])
     def command(self,*args):
         type(self).writes+=1;raise AssertionError('Read-only probe attempted device control')
     def close(self):pass
@@ -66,7 +68,9 @@ async def wait_online(entry,expected):
     raise AssertionError('Not all configured devices responded')
 
 
-async def main(config,inventory,real_dds=False):
+async def main(config,inventory,real_dds=False,wizard=False):
+    if real_dds and wizard:
+        raise ValueError('The wizard test uses synthetic devices only')
     errors=[]
     class ErrorCapture(logging.Handler):
         def emit(self,record):
@@ -77,24 +81,39 @@ async def main(config,inventory,real_dds=False):
     config.mkdir(parents=True,exist_ok=False)
     source=Path(__file__).resolve().parents[1]/'custom_components'
     shutil.copytree(source,config/'custom_components',ignore=shutil.ignore_patterns('__pycache__'))
-    shutil.copyfile(inventory,config/'inventory.json')
+    if not wizard:
+        shutil.copyfile(inventory,config/'inventory.json')
     hass=HomeAssistant(str(config));loader.async_setup(hass)
     hass.config.skip_pip=True
     hass.config_entries=ConfigEntries(hass,{'http':{'server_host':'127.0.0.1','server_port':18124}})
     from homeassistant.bootstrap import async_load_base_functionality
     assert await async_load_base_functionality(hass)
     try:
-        with patch('custom_components.homycloud_local.coordinator.DdsClient',ReadOnlyDds if real_dds else FakeDds):
+        client_type = ReadOnlyDds if real_dds else FakeDds
+        with patch('custom_components.homycloud_local.coordinator.DdsClient', client_type), \
+                patch('custom_components.homycloud_local.protocol.probe.DdsClient', client_type):
             form=await hass.config_entries.flow.async_init('homycloud_local',context={'source':SOURCE_USER})
             assert form['type']=='form'
-            created=await hass.config_entries.flow.async_configure(form['flow_id'],{
-                'inventory_path':'inventory.json','enable_control':False})
+            preview=await hass.config_entries.flow.async_configure(form['flow_id'],{
+                'inventory_path':'inventory.json','create_inventory':wizard})
+            if wizard:
+                assert preview['step_id']=='gateway'
+                device_step=await hass.config_entries.flow.async_configure(preview['flow_id'],{
+                    'gateway':'192.168.222.10','partition':'synthetic-home'})
+                assert device_step['step_id']=='device'
+                for i, profile in enumerate(('panel_1','cover','ac_full')):
+                    preview=await hass.config_entries.flow.async_configure(device_step['flow_id'],{
+                        'id':f'simulated-{i}','name':f'Panel {i}','profile':profile,
+                        'invert_position':False,'add_another':i<2})
+                inventory=config/'inventory.json'
+                assert not inventory.exists()
+            assert preview['step_id']=='confirm', preview.get('errors')
+            created=await hass.config_entries.flow.async_configure(preview['flow_id'],{'start_over':False})
             assert created['type']=='create_entry',created['type']
             entry=created['result']
             assert entry.title=='HomyCloud'
+            assert entry.data['enable_control'] is False
             duplicate=await hass.config_entries.flow.async_init('homycloud_local',context={'source':SOURCE_USER})
-            duplicate=await hass.config_entries.flow.async_configure(duplicate['flow_id'],{
-                'inventory_path':'inventory.json','enable_control':False})
             assert duplicate['type']=='abort'
             options=await hass.config_entries.options.async_init(entry.entry_id)
             assert options['type']=='form' 
@@ -148,7 +167,10 @@ async def main(config,inventory,real_dds=False):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config',type=Path,required=True)
-    parser.add_argument('--inventory',type=Path,required=True)
+    parser.add_argument('--inventory',type=Path)
+    parser.add_argument('--wizard',action='store_true',help='Exercise new inventory creation with simulated devices')
     parser.add_argument('--real-dds',action='store_true',help='Only enables real read-only queries; control remains blocked')
     args=parser.parse_args()
-    asyncio.run(main(args.config,args.inventory,args.real_dds))
+    if not args.inventory and not args.wizard:
+        parser.error('--inventory or --wizard required')
+    asyncio.run(main(args.config,args.inventory,args.real_dds,args.wizard))

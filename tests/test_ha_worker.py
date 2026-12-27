@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from custom_components.homycloud_local.protocol.state import StateStore, validate_command
+from custom_components.homycloud_local.runtime import fingerprint
 
 HA_AVAILABLE = importlib.util.find_spec('homeassistant') is not None
 if HA_AVAILABLE:
@@ -59,7 +60,9 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
                 'entities':{'switch':{'component':'switch','name':'Power'},'ac':{'component':'climate','name':'AC'},'heating_temp_set_c':{'component':'number','name':'Heat target','extra':{'min':16,'max':35,'step':1,'unit_of_measurement':'°C'}}},
                 'hvac':{'temperature':True,'mode':True,'fan':True,
                         'modes':{'off':None,'cool':'cold','heat':'heat','auto':'auto'}}}
-        self.coordinator=HomyCoordinator(self.hass,self.entry,{'devices':[device],'partition':'fixture','dds_xml':'unused'})
+        config={'devices':[device],'partition':'fixture','dds_xml':'unused'}
+        self.entry.options['inventory_digest'] = fingerprint(config)
+        self.coordinator=HomyCoordinator(self.hass,self.entry,config)
         self.patcher=patch('custom_components.homycloud_local.coordinator.DdsClient',FakeDds)
         self.patcher.start()
         await self.coordinator.async_start()

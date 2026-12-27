@@ -4,16 +4,20 @@ async def async_setup_entry(hass, entry):
     from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
     from .const import PLATFORMS
     from .coordinator import HomyCoordinator
-    from .runtime import load_runtime
+    from .runtime import load_runtime, inventory_path
+    from .protocol.native import NativeError
     from .inventory import InventoryError
     from .schedule_links import collect_schedule_links, async_setup_schedule_links
     try:
-        config = await hass.async_add_executor_job(load_runtime, hass.config.path(entry.data['inventory_path']))
+        path = await hass.async_add_executor_job(inventory_path, hass.config.config_dir, entry.data['inventory_path'])
+        config = await hass.async_add_executor_job(load_runtime, path)
         schedule_links = collect_schedule_links(config['devices'])
         coordinator = HomyCoordinator(hass, entry, config)
         await coordinator.async_start()
     except InventoryError as err:
         raise ConfigEntryError(f'Invalid inventory field: {err}') from None
+    except NativeError as err:
+        raise ConfigEntryError(f'DDS installation error ({err}). Check the Release ZIP and platform') from None
     except (OSError, UnicodeError, ValueError) as err:
         raise ConfigEntryError('Check the inventory file and its format') from err
     except (RuntimeError, TimeoutError) as err:

@@ -9,6 +9,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .const import NAME
 from .protocol.client import DdsClient
+from .protocol.native import NativeError
+from .runtime import fingerprint
 from .protocol.state import validate_command
 from .protocol.feedback import confirmed
 
@@ -32,7 +34,8 @@ class HomyCoordinator(DataUpdateCoordinator):
         super().__init__(hass, _LOGGER, name=NAME, config_entry=entry)
         self.config = config
         self.devices = {d['id']: d for d in config['devices']}
-        self.read_only = not entry.options.get('enable_control', entry.data.get('enable_control', False))
+        self.read_only = not (entry.options.get('enable_control') is True
+                              and entry.options.get('inventory_digest') == fingerprint(config))
         self._stop = threading.Event()
         self._worker = None
         self._ready = None
@@ -86,9 +89,9 @@ class HomyCoordinator(DataUpdateCoordinator):
         if not self._ready.done():
             self._ready.set_result(True)
 
-    def _failed(self):
+    def _failed(self, failure=None):
         if not self._ready.done():
-            self._ready.set_exception(RuntimeError('DDS startup failed'))
+            self._ready.set_exception(failure or RuntimeError('DDS startup failed'))
         self.async_set_updated_data({'values': self.data['values'], 'online': []})
 
     def _drain(self, pending, error):
@@ -153,6 +156,10 @@ class HomyCoordinator(DataUpdateCoordinator):
                                     'online': [did for did,seen in client.store.last_seen.items() if now-seen < 95]}
                         self.hass.loop.call_soon_threadsafe(self._publish, snapshot, tuple(completed))
                         last_publish = now
+            except NativeError as exc:
+                self._drain(pending, 'DDS runtime unavailable')
+                self.hass.loop.call_soon_threadsafe(self._failed, NativeError(str(exc)))
+                break
             except Exception:
                 _LOGGER.exception('DDS worker failed; commands are not replayed after reconnect')
                 self._drain(pending, 'DDS connection lost; command was not retried')

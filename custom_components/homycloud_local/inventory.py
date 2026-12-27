@@ -109,13 +109,16 @@ def _validate_device(device, index, seen):
                 and all(raw is None or text(raw) for raw in modes.values()), path + '.hvac.modes')
 
 
-def validate_inventory(config):
-    """Accept legacy inventories, retaining only explicitly used top-level fields."""
-    require(isinstance(config, dict), 'root')
-    partition = config.get('partition')
+def validate_partition(partition):
     require(text(partition) and partition == partition.strip()
             and not partition.startswith('REPLACE_WITH_')
             and not any(c in partition for c in '*?[]'), 'partition')
+
+
+def validate_inventory(config):
+    """Accept legacy inventories, retaining only explicitly used top-level fields."""
+    require(isinstance(config, dict), 'root')
+    validate_partition(config.get('partition'))
     xml = config.get('dds_xml')
     require(text(xml) and '<!DOCTYPE' not in xml.upper() and '<!ENTITY' not in xml.upper(), 'dds_xml')
     try:
@@ -132,5 +135,5 @@ def validate_inventory(config):
         collect_schedule_links(devices)
     except ValueError:
         raise InventoryError('schedule_entities') from None
-    require('zigbee_readback' not in config, 'zigbee_readback (unsupported in 0.3.1)')
+    require('zigbee_readback' not in config, 'zigbee_readback')
     return {key: config[key] for key in ('devices', 'partition', 'dds_xml')}

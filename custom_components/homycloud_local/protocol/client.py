@@ -27,6 +27,7 @@ class DdsClient:
         self.schema_path = Path(schema_path) if schema_path else Path(__file__).with_name('schemas.json')
         self.store = StateStore()
         self.pending = {}
+        self.matched = {}
         self.types, self.topics = {}, {}
         self.domain = self.participant = None
         self.report = self.response = self.query = self.change = None
@@ -101,13 +102,18 @@ class DdsClient:
                 attrs = json.loads(sample.dpResultArr)
                 if not isinstance(attrs, dict):
                     continue
+                device = self.devices[sample.deviceId]
+                requested = device.get('query_keys', device['entities'])
                 attributes = [(key, val) for key, val in attrs.items()
-                              if isinstance(val, dict) and 'value' in val]
+                              if (not requested or key in requested) and isinstance(val, dict)
+                              and type(val.get('value')) in (str, int, float, bool)
+                              and str(val['value']).strip()]
                 if not attributes:
                     # An empty/invalid reply must not hide a later valid reply.
                     # The request still expires through the normal 15s timeout.
                     continue
                 self.pending.pop(sample.messageId)
+                self.matched.setdefault(sample.deviceId, set()).update(key for key, _ in attributes)
                 for key, val in attributes:
                     changed |= self.store.update(sample.deviceId, key, val['value'], val.get('time'),
                                                  queried_at=pending[1])
@@ -134,3 +140,4 @@ class DdsClient:
         self.topics.clear()
         self.participant = self.domain = None
         self.pending.clear()
+        self.matched.clear()
