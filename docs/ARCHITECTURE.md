@@ -2,9 +2,11 @@
 
 HA 事件循环只负责实体与状态通知。DDS 初始化、类型构建、读取、查询、清理均在独立 worker 线程中执行。线程通过事件循环的 call_soon_threadsafe 发布独立状态快照；配置卸载会通知退出并等待线程结束。
 
-DdsClient 不在导入时加载原生库，不使用全局 CYCLONEDDS_URI；每个 domain 使用显式 XML 配置。当前在 HA 中仅计划支持一个该网关配置条目；多 domain / 多网关共存仍待验证。实际 schema 包含四种 LanProto 消息的 TypeIdentifier 和 TypeMapping。
+DdsClient 不在导入时加载原生库，不使用全局 CYCLONEDDS_URI；每个 domain 使用显式 XML 配置。当前每个 HA 实例仅支持一个网关配置条目；多 domain / 多网关共存仍待验证。实际 schema 包含四种 LanProto 消息的 TypeIdentifier 和 TypeMapping。
 
 只读模式不创建 ChangeAttribute Topic 或 DataWriter，command() 在使用任何 native writer 前拒绝。查询使用独立消息 ID，只接受设备和消息 ID 匹配的答复。属性状态拒绝较旧时间戳、无时间戳覆盖有时间戳以及相同时间戳的冲突值。
+
+0.4.0 起，添加配置时先通过只读查询并要求至少一台已知设备有匹配回复。0.5.0 起，按设备和实体授权，将授权与清单摘要绑定。1.0.0-rc.1 新增授权时核对通道状态，窗帘须确认方向。HA 重新配置时先释放旧的 DDS domain，再验证新配置。候选版支持独立计算可选 Zigbee 状态和 DDS 的可用性，参见[回读说明](ZIGBEE_READBACK.md)。
 
 以下为早期开发记录，当前功能和发布边界以 README 为准。
 

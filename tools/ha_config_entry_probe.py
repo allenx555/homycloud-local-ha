@@ -25,6 +25,7 @@ from custom_components.homycloud_local.runtime import load_runtime
 from custom_components.homycloud_local.protocol.probe import ProbeError
 from custom_components.homycloud_local.diagnostics import async_get_config_entry_diagnostics
 from custom_components.homycloud_local.permissions import controls
+from custom_components.homycloud_local.schedule_links import async_setup_schedule_links
 
 
 class FakeDds:
@@ -74,6 +75,15 @@ async def reconfigure_probe(hass, entry, config, registry, expected_devices):
     """Exercise both recovery and successful IP changes using simulated DDS only."""
     start_ids={e.entity_id for e in registry.entities.values() if e.config_entry_id==entry.entry_id}
     original=(config/'inventory.json').read_bytes()
+    helper=registry.async_get_or_create('input_datetime','input_datetime','fixture-start',
+                                        suggested_object_id='fixture_start')
+    helper_id=helper.entity_id
+    registry.async_update_entity(helper_id, name='Resident timer name')
+    async_setup_schedule_links(hass, entry, {helper_id:'simulated-0'})
+    await hass.async_block_till_done()
+    device=dr.async_get(hass).async_get_device_by_identifier(('homycloud_local','simulated-0'),entry.entry_id)
+    assert registry.async_get(helper_id).device_id == device.id
+    assert registry.async_get(helper_id).entity_category == 'config'
     flow=hass.config_entries.flow
     step=await flow.async_init('homycloud_local',context={
         'source':SOURCE_RECONFIGURE,'entry_id':entry.entry_id})
@@ -86,6 +96,9 @@ async def reconfigure_probe(hass, entry, config, registry, expected_devices):
         failed=await flow.async_configure(confirm['flow_id'],{'start_over':False})
     assert failed['errors']=={'base':'cannot_connect'}, failed.get('errors')
     assert entry.state==ConfigEntryState.LOADED and entry.data['inventory_path']=='inventory.json'
+    original_helper=registry.async_get(helper_id)
+    assert original_helper.device_id is None and original_helper.entity_category is None
+    assert original_helper.name == 'Resident timer name'
     await wait_online(entry,expected_devices)
     result=await flow.async_configure(failed['flow_id'],{'start_over':False})
     assert result['type']=='abort' and result['reason']=='reconfigure_successful'
@@ -97,7 +110,8 @@ async def reconfigure_probe(hass, entry, config, registry, expected_devices):
     assert '192.168.222.11' in entry.runtime_data.config['dds_xml']
     assert not entry.options.get('enable_control')
     assert start_ids=={e.entity_id for e in registry.entities.values() if e.config_entry_id==entry.entry_id}
-    print(json.dumps({'reconfigure':True,'failed_probe_recovered':True,'preserved_entity_ids':True}))
+    print(json.dumps({'reconfigure':True,'failed_probe_recovered':True,'preserved_entity_ids':True,
+                      'schedule_helper_detached':True}))
 
 
 async def permission_probe(hass, entry, options, expected_devices):

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 import zipfile
 
-from tools.build_release import build_release, release_version
+from tools.build_release import build_release, release_version, validate_release_source
 
 
 class ReleaseTests(unittest.TestCase):
@@ -31,6 +31,30 @@ class ReleaseTests(unittest.TestCase):
         for tag in ('main', 'vlatest', 'v1.2', 'v01.2.3', 'v1.2.3\nX=bad', 'v1.2.3;pwd'):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 release_version(tag, '0.0.1')
+
+    def test_ci_rejects_a_stable_tag_on_candidate_source(self):
+        manifest = self.root / 'custom_components/homycloud_local/manifest.json'
+        data = json.loads(manifest.read_text(encoding='utf-8'))
+        data['version'] = '1.0.0rc1'
+        manifest.write_text(json.dumps(data))
+        project = self.root / 'pyproject.toml'
+        project.write_text('[project]\nversion = "1.0.0rc1"\n')
+        validate_release_source(self.root, 'v1.0.0-rc.1')
+        with self.assertRaisesRegex(ValueError, 'must agree'):
+            validate_release_source(self.root, 'v1.0.0')
+        project.write_text('[project]\nversion = "0.5.0"\n')
+        with self.assertRaisesRegex(ValueError, 'must agree'):
+            validate_release_source(self.root, 'v1.0.0-rc.1')
+
+    def test_candidate_release_contains_check_tool_and_explicit_pilot_boundary(self):
+        output = self.root / 'candidate'
+        meta = build_release(self.root, output, tag='v1.0.0-rc.1')
+        self.assertTrue(meta['prerelease'])
+        self.assertEqual(meta['version'], '1.0.0rc1')
+        self.assertIn('check_home.py', meta['files'])
+        notes = (output/'RELEASE_NOTES.md').read_text(encoding='utf-8')
+        self.assertIn('第二户实机验收尚未完成', notes)
+        self.assertIn('v1.0.0-rc.1/docs/PILOT.md', notes)
 
     def test_zip_layout_version_and_private_file_exclusion(self):
         component = self.root / 'custom_components/homycloud_local'

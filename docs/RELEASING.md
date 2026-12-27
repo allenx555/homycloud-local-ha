@@ -15,12 +15,12 @@ git push origin "refs/tags/$NEW_TAG"
 
 tag 必须以 `v` 开头并带完整三段版本号。例如 `v0.3.0` 发布正式版本，`v0.3.1-rc.1`、`v0.3.1-beta.1`、`v0.3.1-dev.1` 发布预发布版本。不要移动已经发布的 tag；修复后使用新版本号。
 
-包内 `manifest.json` 的版本号取自 tag，并规范化为 HA 使用的 Python 版本格式，例如 `v0.3.1-rc.1` 对应 `0.3.1rc1`。工作流不会向源码分支回写版本号。
+包内 `manifest.json` 的版本号取自 tag，并规范化为 HA 使用的 Python 版本格式，例如 `v0.3.1-rc.1` 对应 `0.3.1rc1`。CI 会核对规范化后的标签、源码 manifest 和 pyproject 中的版本。三者不一致会终止发布。工作流不会向源码分支回写版本号。
 
 ## Release 附件
 
 - `homycloud_local.zip`：集成目录的内容，包含代码、协议结构、翻译和图标。
-- `SHA256SUMS`：ZIP 和发布清单的 SHA256。
+- `SHA256SUMS` 包含 ZIP、发布清单和独立 wheel 的 SHA256。
 - `release-manifest.json`：版本、tag、源码提交、包内文件列表与摘要。
 
 手动安装时，应将 ZIP 内容解压到 HA 配置目录的 `custom_components/homycloud_local/`，不要直接解压到配置根目录。已有私有设备清单不在发布包中。
@@ -40,12 +40,18 @@ Release 发布使用 GitHub 自动提供的 `GITHUB_TOKEN`，只给发布 job `c
 ```sh
 python -m pip install packaging==25.0
 python tools/fetch_runtime.py --output local/wheels-ci
-python tools/build_release.py --tag v0.5.0 --wheel-dir local/wheels-ci --output local/release-check
+python tools/build_release.py --tag v1.0.0-rc.1 --wheel-dir local/wheels-ci --output local/release-check
 ```
 
 输出目录必须不存在。这个命令只生成本地文件，不上传、创建 tag 或发布 Release。
 
 参考：[GitHub 工作流触发方式](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)。
+
+## 候选版验收
+
+1. 正式标签前核对同一提交在两个 HA 版本的模拟配置、工作线程和重连测试。两个 CPU 架构还需在断网 HA 镜像里从解压的 ZIP 加载原生库，使用回环网卡收发查询和模拟回复，核对不创建控制发送端。
+2. `packaging/upgrade-fixtures.json` 按顺序锁定历史版本的 ZIP 摘要。`tools/ha_upgrade_probe.py` 在 x86-64 容器中为组合面板和单传感器创建两个临时配置，逐版启动独立进程，回到 0.5.0 后再升级。它使用模拟 DDS，比较配置条目、实体 ID、唯一标识、自定义名称、区域、设备关联与清单摘要。
+3. 预发布后从 GitHub 再次下载附件，核对摘要、标签、源码提交和预发布标记。确认 GitHub 最新正式版仍指向 0.5.0。第二户未验收时只发布候选版。[试点记录](PILOT.md) 保留在住户本地，对外只使用汇总结果。
 
 ## HACS
 

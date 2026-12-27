@@ -50,7 +50,8 @@ def build_bundle(root, wheel_dir, cache, output, *, arch=None):
     names = {
         'README.md', 'docs/OFFLINE_CANDIDATE.md', 'docs/KNOWN_ISSUES.md', 'docs/INVENTORY.md',
         'examples/home.example.json', 'tools/generate_inventory.py', 'tools/check_inventory.py',
-        'docs/PROTOCOL.md', 'examples/inventory.example.json',
+        'docs/PROTOCOL.md', 'docs/PILOT.md', 'docs/ZIGBEE_READBACK.md',
+        'tools/readonly_probe.py', 'examples/inventory.example.json',
         'packaging/runtime-wheels.json', 'packaging/inputs.lock.json',
         'tools/__init__.py', 'tools/runtime_install_plan.py', 'tools/verify_native_runtime.py',
         'tools/verify_ha_deps.py', 'tools/build_candidate.py',

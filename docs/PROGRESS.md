@@ -1,5 +1,7 @@
 # 2026-10-31 阶段记录
 
+本页保留初期调试记录。当前分发方式和验证范围见 [README](../README.md) 与[路线图](../ROADMAP.md)。
+
 本地项目：D:/git/homycloud-local-ha，分支 codex/ha-native-integration。
 
 修复前在 Python 3.14.9 导入 XTypes 时抛出 Member TRY_CONSTRUCT1 is not defined。采用上游 Python 3.14 修复及继承类型修复的固定提交后，四个协议类型均构建成功。

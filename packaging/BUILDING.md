@@ -16,7 +16,7 @@ docker run --rm --network none -v "$PWD/local/wheels-ci:/build/wheels" homycloud
 python tools/build_release.py --wheel-dir local/wheels-ci --output local/release-preview
 ```
 
-发布时把两个带原生库和上游许可文件的 wheel 解包至组件内的独立 `_native/<tag>/`，同时将 wheel 放到 Release 附件。初次加载根据 packaging 的运行时标签选择唯一匹配版本，逐文件核对哈希，在后台线程导入后恢复 Python 搜索路径。组件不会在线安装、修改系统 site-packages 或覆盖现有 deps 目录。不混用进程内已经加载的其他版本。
+发布时把两个带原生库和上游许可文件的 wheel 解包至组件内的独立 `_native/<tag>/`，同时将 wheel 放到 Release 附件。初次加载根据 packaging 的运行时标签选择唯一匹配版本，逐文件核对哈希，在后台线程导入后恢复 Python 搜索路径。DDS 加载器不在线安装库，也不修改系统 site-packages 或覆盖现有 deps 目录。候选版清单另声明了标准 Paho MQTT 依赖，由 HA 管理。不混用进程内已经加载的其他版本。
 
 ## 早期 ARM64 离线构建流程
 
@@ -65,7 +65,7 @@ Python 绑定与 C 库均使用 11.0.1 稳定基线。仅回移上游 PR #323、
 3. 只读查询测试网关，确认没有创建控制 writer。
 4. 再做 HA 实体与后台启动/卸载检查。
 
-通过后才考虑设置正式安装 requirements。当前产物不会自动安装到运行中的 HA；公开发布方式、升级路径与迁移仍需单独完成。构建输出只留在被 Git 忽略目录，不提交二进制。
+以上为早期 ARM64 开发流程。现行发布包通过 CI 组装，独立运行时及成品 ZIP 均作为 GitHub Release 附件发布。构建输出只留在被 Git 忽略目录，不提交二进制。
 
 
 不直接使用完整开发分支绑定的原因：独立安装检查发现其新日志接口依赖稳定 C 库未导出的符号。当前使用稳定基线加精确上游兼容补丁，避免混用不同原生接口。

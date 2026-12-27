@@ -34,6 +34,17 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def validate_release_source(root, tag):
+    """A tag must not promote a candidate while its source still declares an RC."""
+    import tomllib
+    manifest = Path(root) / 'custom_components' / DOMAIN / 'manifest.json'
+    source = json.loads(manifest.read_text(encoding='utf-8'))['version']
+    project = tomllib.loads((Path(root) / 'pyproject.toml').read_text(encoding='utf-8'))
+    version, _ = release_version(tag, source)
+    if source != version or project['project']['version'] != version:
+        raise ValueError('Tag, integration manifest and pyproject version must agree')
+
+
 def build_release(root, output, *, tag=None, commit=None, wheel_dir=None):
     root, output = Path(root), Path(output)
     if output.exists():
@@ -100,8 +111,19 @@ def build_release(root, output, *, tag=None, commit=None, wheel_dir=None):
     runtime_note = ('内含 CycloneDDS 运行时，支持 ' + '、'.join(sorted(targets)) +
                     '。无需另装 wheel，首次配置请先完成本户只读查询。' if targets else
                     '此源码测试包未包含运行时，需要另行准备与 HA 环境匹配的 CycloneDDS。')
+    candidate = ''
+    if prerelease and Version(version).release == (1, 0, 0):
+        candidate = (
+            '**预发布版，第二户实机验收尚未完成。** 常规安装使用 '
+            '[v0.5.0](https://github.com/allenx555/homycloud-local-ha/releases/tag/v0.5.0)。\n\n'
+            '本版增加通道反馈核对、窗帘方向确认、清单变更预览、只读检查工具及可选 Zigbee 回读。'
+            '升级前先关闭控制，核对本户分区和设备 ID。启用窗帘控制须重新确认实际方向。'
+            'Zigbee 回读默认关闭。现场试点请按'
+            f'[第二户验收清单](https://github.com/allenx555/homycloud-local-ha/blob/{tag or "main"}/docs/PILOT.md)执行。\n\n'
+        )
     notes = (
         f'HomyCloud {version}\n\n'
+        f'{candidate}'
         '下载 `homycloud_local.zip`，将包内文件解压到 HA 配置目录的 '
         '`custom_components/homycloud_local/`，然后重启 HA。请先备份已有配置。\n\n'
         '升级前请按对应版本 README 离线预检清单，窗帘方向须为布尔值。此 ZIP 不含私有清单。'
@@ -122,6 +144,8 @@ def main():
     parser.add_argument('--wheel-dir', type=Path)
     parser.add_argument('--github-output', type=Path)
     args = parser.parse_args()
+    if args.github_output:
+        validate_release_source(args.root, args.tag)
     metadata = build_release(args.root, args.output, tag=args.tag, commit=args.commit,
                              wheel_dir=args.wheel_dir)
     if args.github_output:

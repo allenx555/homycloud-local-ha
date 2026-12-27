@@ -4,17 +4,18 @@
 
 0.4.0 起，新用户请使用 [README](../README.md) 中的双架构发行包。本页仅供历史构建维护。
 
-这份包用于独立测试和安装前审阅，不会自动安装、覆盖配置、启用控制或迁移实体。它不是 HACS 正式发行包。原生依赖当前仅验证 CPython 3.14 / Linux aarch64 / musllinux 1.2。
+这份包用于独立测试和安装前审阅，不会自动安装、覆盖配置、启用控制或迁移实体。它不是 HACS 正式发行包。本页示例选择 CPython 3.14 / Linux aarch64 / musllinux 1.2。
 
 ## 内容与完整性
 
 包内含集成代码、协议说明、虚构清单示例、校验工具、兼容 DDS wheel 和离线 pip 启动 wheel。家庭设备清单、partition、网络地址、凭据、抓包及测试日志均不打包。
 
-在仓库根目录生成和核对：
+先按[早期构建流程](../packaging/BUILDING.md)准备包含锁定 pip wheel 的 `local/build-cache`，再在仓库根目录生成和核对。
 
 ```text
-python tools/build_candidate.py --output local/releases/homycloud-0.2.1-dev.zip
-python tools/build_candidate.py --verify local/releases/homycloud-0.2.1-dev.zip
+python tools/fetch_runtime.py --output local/wheels-ci
+python tools/build_candidate.py --wheels local/wheels-ci --arch aarch64 --output local/releases/homycloud-test-aarch64.zip
+python tools/build_candidate.py --verify local/releases/homycloud-test-aarch64.zip
 ```
 
 输出路径必须不存在，避免覆盖已有候选包。文件时间、顺序和文本换行固定；对同一组输入重复打包应得到相同 SHA256。这不代表原生 wheel 已通过两次独立编译的字节级可复现验证。
