@@ -160,6 +160,15 @@ jobs:
           docker run --rm --network none -v "$RUNNER_TEMP/site:/check:ro" -w /check --entrypoint python \
             ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d \
             -B verify_packaged_runtime.py
+      - name: Verify registry preservation through upgrade, rollback and upgrade again
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          for tag in $(jq -r 'keys_unsorted[]' packaging/upgrade-fixtures.json); do
+            curl -fsSL --retry 3 "https://github.com/allenx555/homycloud-local-ha/releases/download/$tag/homycloud_local.zip" -o "dist/$tag.zip"
+          done
+          docker run --rm --network none -v "$PWD:/src:ro" -w /src --entrypoint python \
+            ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d \
+            -B tools/ha_upgrade_probe.py
 
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
