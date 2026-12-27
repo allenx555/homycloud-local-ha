@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from uuid import uuid4
 from .state import StateStore, validate_command
+from .native import ensure_native
 
 TOPIC_NAMES = (
     'LanProto_ReportAttribute', 'LanProto_QueryMultiAttributes',
@@ -34,6 +35,7 @@ class DdsClient:
     def start(self):
         if self.participant is not None:
             raise RuntimeError('Client already started')
+        ensure_native()
         from cyclonedds.domain import Domain, DomainParticipant
         from cyclonedds.topic import Topic
         from cyclonedds.sub import DataReader

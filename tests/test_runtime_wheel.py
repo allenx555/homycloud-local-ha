@@ -10,8 +10,8 @@ class WheelTests(unittest.TestCase):
     def wheel(self,root,tag='cp314-cp314-musllinux_1_2_aarch64',extra=None):
         path=root/'test.whl'
         with zipfile.ZipFile(path,'w') as archive:
-            archive.writestr('cyclonedds-11.0.1.dist-info/METADATA','Name: cyclonedds\nVersion: 11.0.1+homycloud.2\n')
-            archive.writestr('cyclonedds-11.0.1.dist-info/WHEEL','Wheel-Version: 1.0\nTag: '+tag+'\n')
+            archive.writestr('cyclonedds-11.0.1+homycloud.2.dist-info/METADATA','Name: cyclonedds\nVersion: 11.0.1+homycloud.2\n')
+            archive.writestr('cyclonedds-11.0.1+homycloud.2.dist-info/WHEEL','Wheel-Version: 1.0\nTag: '+tag+'\n')
             archive.writestr('cyclonedds.libs/libddsc-fake.so.11',b'fake test data')
             archive.writestr('cyclonedds/THIRD_PARTY_LICENSES/LICENSE',b'fixture license')
             if extra:archive.writestr(extra,b'bad')

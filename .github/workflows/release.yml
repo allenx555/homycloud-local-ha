@@ -67,6 +67,11 @@ jobs:
           python-version: '3.14'
       - name: Install packaging tools
         run: python -m pip install --disable-pip-version-check packaging==25.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: runtime-*
+          merge-multiple: true
+          path: wheels
       - name: Run source tests
         run: |
           python -m unittest discover -s tests -t . -v
@@ -87,7 +92,12 @@ jobs:
           python tools/build_release.py
           --tag "$RELEASE_TAG"
           --commit "$GITHUB_SHA"
+          --wheel-dir wheels
           --github-output "$GITHUB_OUTPUT"
+      - name: Verify both wheels and the release inventory
+        run: |
+          python -c "import json; assert set(json.load(open('dist/release-manifest.json'))['native_targets']) == {'cp314-cp314-musllinux_1_2_aarch64','cp314-cp314-musllinux_1_2_x86_64'}"
+          (cd dist && sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-assets
@@ -95,9 +105,35 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  packaged-runtime:
+    needs: build
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: release-assets
+          path: dist
+      - name: Test only the unpacked release, without a gateway or an extra import path
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/site/custom_components/homycloud_local"
+          unzip -q dist/homycloud_local.zip -d "$RUNNER_TEMP/site/custom_components/homycloud_local"
+          cp tools/verify_packaged_runtime.py "$RUNNER_TEMP/site/"
+          docker run --rm --network none -v "$RUNNER_TEMP/site:/check:ro" -w /check --entrypoint python \
+            ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d \
+            -B verify_packaged_runtime.py
+
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, packaged-runtime]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -124,7 +160,7 @@ jobs:
             if jq -e '.isDraft == false' "$RUNNER_TEMP/release.json" >/dev/null; then
               mkdir -p "$RUNNER_TEMP/published"
               gh release download "$RELEASE_TAG" --dir "$RUNNER_TEMP/published" \
-                --pattern homycloud_local.zip --pattern SHA256SUMS --pattern release-manifest.json
+                --pattern homycloud_local.zip --pattern SHA256SUMS --pattern release-manifest.json --pattern '*.whl'
               (cd "$RUNNER_TEMP/published" && sha256sum --check SHA256SUMS)
               cmp dist/SHA256SUMS "$RUNNER_TEMP/published/SHA256SUMS"
               echo "An identical release is already published."
@@ -136,5 +172,5 @@ jobs:
               --notes-file dist/RELEASE_NOTES.md --generate-notes
           fi
           gh release upload "$RELEASE_TAG" \
-            dist/homycloud_local.zip dist/SHA256SUMS dist/release-manifest.json --clobber
+            dist/homycloud_local.zip dist/SHA256SUMS dist/release-manifest.json dist/*.whl --clobber
           gh release edit "$RELEASE_TAG" --draft=false --prerelease="$PRERELEASE"

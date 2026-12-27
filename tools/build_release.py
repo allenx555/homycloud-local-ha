@@ -1,4 +1,4 @@
-"""Build a versioned integration ZIP from public source files, without native dependencies."""
+"""Build a versioned integration ZIP from public source files, optionally including native CI wheels."""
 import argparse
 import hashlib
 import json
@@ -11,6 +11,7 @@ from packaging.version import Version
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.build_candidate import read_source
+from tools.bundle_runtime import bundle_runtime
 
 DOMAIN = 'homycloud_local'
 TAG_PATTERN = re.compile(
@@ -33,7 +34,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def build_release(root, output, *, tag=None, commit=None):
+def build_release(root, output, *, tag=None, commit=None, wheel_dir=None):
     root, output = Path(root), Path(output)
     if output.exists():
         raise FileExistsError('Release output already exists; choose a new directory')
@@ -56,6 +57,12 @@ def build_release(root, output, *, tag=None, commit=None):
     version, prerelease = release_version(tag, manifest['version'])
     manifest['version'] = version
     files['manifest.json'] = (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode()
+    targets = {}
+    if wheel_dir is not None:
+        native, catalog = bundle_runtime(wheel_dir)
+        files.update(native)
+        targets = {target: {k: v for k, v in item.items() if k != 'files'}
+                   for target, item in catalog['targets'].items()}
     # All inputs are validated before creating output; existing artifacts are never overwritten.
     output.mkdir(parents=True)
     archive_path = output / f'{DOMAIN}.zip'
@@ -69,7 +76,8 @@ def build_release(root, output, *, tag=None, commit=None):
     archive_hash = digest(archive_path.read_bytes())
     metadata = {
         'domain': DOMAIN, 'version': version, 'tag': tag, 'source_commit': commit,
-        'prerelease': prerelease, 'native_runtime_bundled': False,
+        'prerelease': prerelease, 'native_runtime_bundled': bool(targets),
+        'native_targets': targets,
         'archive': {'filename': archive_path.name, 'sha256': archive_hash,
                     'size_bytes': archive_path.stat().st_size},
         'files': {name: {'sha256': digest(data), 'size_bytes': len(data)}
@@ -78,17 +86,26 @@ def build_release(root, output, *, tag=None, commit=None):
     metadata_path = output / 'release-manifest.json'
     metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + '\n',
                              encoding='utf-8', newline='\n')
-    (output / 'SHA256SUMS').write_text(
+    checksums = (
         f'{archive_hash}  {archive_path.name}\n'
-        f'{digest(metadata_path.read_bytes())}  {metadata_path.name}\n',
-        encoding='utf-8', newline='\n')
+        f'{digest(metadata_path.read_bytes())}  {metadata_path.name}\n')
+    for item in targets.values():
+        name = item['wheel']
+        data = (Path(wheel_dir) / name).read_bytes()
+        if digest(data) != item['sha256']:
+            raise ValueError('Wheel changed during packaging')
+        (output / name).write_bytes(data)
+        checksums += f"{item['sha256']}  {name}\n"
+    (output / 'SHA256SUMS').write_text(checksums, encoding='utf-8', newline='\n')
+    runtime_note = ('内含 CycloneDDS 运行时，支持 ' + '、'.join(sorted(targets)) +
+                    '。无需另装 wheel，首次配置请先完成本户只读查询。' if targets else
+                    '此源码测试包未包含运行时，需要另行准备与 HA 环境匹配的 CycloneDDS。')
     notes = (
         f'HomyCloud {version}\n\n'
         '下载 `homycloud_local.zip`，将包内文件解压到 HA 配置目录的 '
         '`custom_components/homycloud_local/`，然后重启 HA。请先备份已有配置。\n\n'
-        '升级前请按对应版本 README 离线预检清单，窗帘方向须为布尔值。此 ZIP 不含私有清单或 CycloneDDS 原生依赖。'
-        '新安装仍需按仓库说明准备与 HA Python、CPU 和系统匹配的 DDS 运行时；'
-        '已有兼容运行时的安装可以继续使用它。\n\n'
+        '升级前请按对应版本 README 离线预检清单，窗帘方向须为布尔值。此 ZIP 不含私有清单。'
+        f'{runtime_note}\n\n'
         '`SHA256SUMS` 用于校验下载文件，`release-manifest.json` 记录版本、源码提交及包内文件摘要。\n'
     )
     (output / 'RELEASE_NOTES.md').write_text(notes, encoding='utf-8', newline='\n')
@@ -101,9 +118,11 @@ def main():
     parser.add_argument('--output', type=Path, default=Path('dist'))
     parser.add_argument('--tag')
     parser.add_argument('--commit')
+    parser.add_argument('--wheel-dir', type=Path)
     parser.add_argument('--github-output', type=Path)
     args = parser.parse_args()
-    metadata = build_release(args.root, args.output, tag=args.tag, commit=args.commit)
+    metadata = build_release(args.root, args.output, tag=args.tag, commit=args.commit,
+                             wheel_dir=args.wheel_dir)
     if args.github_output:
         with args.github_output.open('a', encoding='utf-8', newline='\n') as stream:
             stream.write(f"version={metadata['version']}\n")
